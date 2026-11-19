@@ -133,6 +133,109 @@ components:
           type: string
           format: date-time
 
+    CommunityBuild:
+      type: object
+      description: Public summary of a user's build visible to other authenticated users for rating and critique.
+      required: [ build_id, user_id, author_display_name, name, budget, total_price, average_rating, review_count, created_at ]
+      properties:
+        build_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        author_display_name:
+          type: string
+          nullable: true
+        name:
+          type: string
+        budget:
+          type: number
+          format: double
+          nullable: true
+          minimum: 0
+        total_price:
+          type: number
+          format: double
+        average_rating:
+          type: number
+          format: double
+          nullable: true
+          minimum: 1
+          maximum: 10
+        review_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+
+    CommunityBuildPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [ content ]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/CommunityBuild'
+
+    BuildReview:
+      type: object
+      description: A user's critique and 1-10 rating on a PC build.
+      required: [ id, build_id, user_id, author_display_name, rating, comment, created_at ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        build_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        author_display_name:
+          type: string
+          nullable: true
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 10
+        comment:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    BuildReviewPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [ content ]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/BuildReview'
+
+    CreateBuildReviewRequest:
+      type: object
+      description: Request payload for commenting on and rating a PC build (1-10).
+      required: [ rating, comment ]
+      properties:
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 10
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '.*\S.*'
+          description: Nonblank critique or suggestion for the build.
+
+
     AdminUserUpdateRequest:
       type: object
       description: Editable account profile fields. The account role is intentionally not editable through this API.
@@ -1127,6 +1230,146 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
+
+  /builds/community:
+    get:
+      x-implementation-status: planned
+      tags: [ Social ]
+      summary: Browse and search community PC builds
+      description: >-
+        Returns a paginated list of saved PC builds across users so authenticated users
+        can find friends' builds to critique and rate. Sorted by creation time descending.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive substring filter for the build name or author display name.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      security:
+        - bearerAuth: [ ]
+      responses:
+        '200':
+          description: A page of community builds
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityBuildPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /builds/{id}/reviews:
+    get:
+      x-implementation-status: planned
+      tags: [ Social ]
+      summary: List reviews and ratings for a PC build
+      description: Returns paginated comments and 1-10 ratings for the specified build, newest first.
+      security:
+        - bearerAuth: [ ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: A page of reviews for the build
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildReviewPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      x-implementation-status: planned
+      tags: [ Social ]
+      summary: Post a critique and 1-10 rating on a PC build
+      description: >-
+        Creates a review authored by the authenticated user. Rating must be between 1 and 10
+        and comment must be nonblank.
+      security:
+        - bearerAuth: [ ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBuildReviewRequest'
+      responses:
+        '201':
+          description: Review created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildReview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    /builds/{id}/reviews/{reviewId}:
+      delete:
+        x-implementation-status: planned
+        tags: [ Social ]
+        summary: Delete a build review
+        description: >-
+          Deletes a review. Requires ownership (the review author) or an ADMIN role;
+          attempting to delete another user's review returns 403.
+        security:
+          - bearerAuth: [ ]
+        parameters:
+          - name: id
+            in: path
+            required: true
+            schema:
+              type: string
+              format: uuid
+          - name: reviewId
+            in: path
+            required: true
+            schema:
+              type: string
+              format: uuid
+        responses:
+          '204':
+            description: Review deleted; no response body
+          '400':
+            $ref: '#/components/responses/BadRequest'
+          '401':
+            $ref: '#/components/responses/Unauthorized'
+          '403':
+            $ref: '#/components/responses/Forbidden'
+          '404':
+            $ref: '#/components/responses/NotFound'
+          '500':
+            $ref: '#/components/responses/InternalServerError'
 
   /admin/users:
     get:
