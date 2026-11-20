@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
+import java.math.BigDecimal
 import java.util.UUID
 
 @Service
@@ -98,6 +99,48 @@ class BuildReviewService(
         }
 
         buildReviewRepository.delete(review)
+    }
+
+    @Transactional(readOnly = true)
+    fun listCommunityBuilds(
+        q: String?,
+        page: Int,
+        size: Int,
+    ): CommunityBuildPageResponse {
+        validatePagination(page, size)
+
+        val query = q?.trim().orEmpty()
+        val result = pcBuildRepository.findCommunityBuilds(query, PageRequest.of(page, size))
+
+        val authorIds = result.content.map { it.userId }.distinct()
+        val authorsById = userRepository.findAllById(authorIds).associateBy { it.id }
+
+        val items = result.content.map { build ->
+            val totalPrice = build.parts.fold(BigDecimal.ZERO) { acc, part ->
+                val unitPrice = part.catalogPart.price ?: BigDecimal.ZERO
+                acc.add(unitPrice.multiply(BigDecimal.valueOf(part.quantity.toLong())))
+            }.toDouble()
+
+            CommunityBuildResponse(
+                buildId = build.id,
+                userId = build.userId,
+                authorDisplayName = authorsById[build.userId]?.displayName,
+                name = build.name,
+                budget = build.budget?.toDouble(),
+                totalPrice = totalPrice,
+                averageRating = buildReviewRepository.findAverageRatingByBuildId(build.id),
+                reviewCount = buildReviewRepository.countByBuildId(build.id).toInt(),
+                createdAt = build.createdAt,
+            )
+        }
+
+        return CommunityBuildPageResponse(
+            content = items,
+            page = result.number,
+            size = result.size,
+            totalElements = result.totalElements,
+            totalPages = result.totalPages,
+        )
     }
 
     private fun validatePagination(page: Int, size: Int) {

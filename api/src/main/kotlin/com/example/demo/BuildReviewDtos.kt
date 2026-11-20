@@ -57,3 +57,29 @@ data class BuildReviewPageResponse(
     }
 }
 
+data class CommunityBuildResponse(
+    @field:JsonProperty("build_id")
+    val buildId: UUID,
+    @field:JsonProperty("user_id")
+    val userId: UUID,
+    @field:JsonProperty("author_display_name")
+    val authorDisplayName: String?,
+    val name: String,
+    val budget: Double?,
+    @field:JsonProperty("total_price")
+    val totalPrice: Double,
+    @field:JsonProperty("average_rating")
+    val averageRating: Double?,
+    @field:JsonProperty("review_count")
+    val reviewCount: Int,
+    @field:JsonProperty("created_at")
+    val createdAt: Instant,
+)
+
+data class CommunityBuildPageResponse(
+    val content: List<CommunityBuildResponse>,
+    val page: Int,
+    val size: Int,
+    val totalElements: Long,
+    val totalPages: Int,
+)
