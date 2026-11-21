@@ -339,3 +339,93 @@ export function updateProfile(displayName: string): Promise<AppUser> {
 export function deleteAccount(): Promise<void> {
   return request<void>('/me', { method: 'DELETE' }, true);
 }
+
+/** Summary of a public community build with aggregate rating info. */
+export interface CommunityBuild {
+  build_id: string;
+  user_id: string;
+  author_display_name: string | null;
+  name: string;
+  budget: number | null;
+  total_price: number;
+  average_rating: number | null;
+  review_count: number;
+  created_at: string;
+}
+
+/** A single user review and 1-10 rating for a PC build. */
+export interface BuildReview {
+  id: string;
+  build_id: string;
+  user_id: string;
+  author_display_name: string | null;
+  rating: number;
+  comment: string;
+  created_at: string;
+}
+
+/** Payload for posting a new build review. */
+export interface CreateBuildReviewInput {
+  rating: number;
+  comment: string;
+}
+
+/** Parameters for paginated review lists. */
+export interface ReviewListRequest {
+  page: number;
+  size?: number;
+  signal?: AbortSignal;
+}
+
+/** Lists community builds, optionally filtered by build name or author display name. */
+export function getCommunityBuilds(input: DirectoryRequest,): Promise<DirectoryPage<CommunityBuild>> {
+  return request<DirectoryPage<CommunityBuild>>(
+      directoryPath('/builds/community', input),
+      { method: 'GET', signal: input.signal },
+      true,
+  );
+}
+
+/** Lists paginated reviews for a specific PC build. */
+export function getBuildReviews(
+    buildId: string,
+    input: ReviewListRequest,
+): Promise<DirectoryPage<BuildReview>> {
+  const params = new URLSearchParams({
+    page: String(input.page),
+    size: String(input.size ?? 10),
+  });
+  return request<DirectoryPage<BuildReview>>(
+      `/builds/${encodeURIComponent(buildId)}/reviews?${params.toString()}`,
+      { method: 'GET', signal: input.signal },
+      true,
+  );
+}
+
+/** Creates a 1-10 rating and comment on a PC build. */
+export function createBuildReview(
+    buildId: string,
+    input: CreateBuildReviewInput,
+): Promise<BuildReview> {
+  return request<BuildReview>(
+      `/builds/${encodeURIComponent(buildId)}/reviews`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
+      true,
+  );
+}
+
+/** Deletes a review. */
+export function deleteBuildReview(
+    buildId: string,
+    reviewId: string,
+): Promise<void> {
+  return request<void>(
+      `/builds/${encodeURIComponent(buildId)}/reviews/${encodeURIComponent(reviewId)}`,
+      { method: 'DELETE' },
+      true,
+  );
+}
