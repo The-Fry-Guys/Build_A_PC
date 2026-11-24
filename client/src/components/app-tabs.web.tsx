@@ -35,6 +35,9 @@ export default function AppTabs() {
           <TabTrigger name="builds" href={'/builds' as Href} asChild>
             <TabButton>Builds</TabButton>
           </TabTrigger>
+          <TabTrigger name="community" href={'/community' as Href} asChild>
+            <TabButton>Community</TabButton>
+          </TabTrigger>
           <TabTrigger name="profile" href={'/profile' as Href} asChild>
             <TabButton>Profile</TabButton>
           </TabTrigger>
