@@ -15,6 +15,7 @@ class BuildReviewControllerTests {
     private val buildReviewService = mock(BuildReviewService::class.java)
     private val controller = BuildReviewController(buildReviewService)
 
+    /** Verifies that submitting a valid review returns 201 Created with the created review payload. */
     @Test
     fun `createReview returns 201 Created with created review body`() {
         val buildId = UUID.randomUUID()
@@ -43,6 +44,7 @@ class BuildReviewControllerTests {
         verify(buildReviewService).createReview(buildId, userId, request)
     }
 
+    /** Verifies that a malformed (non-UUID) JWT subject is rejected with 401 Unauthorized. */
     @Test
     fun `createReview throws 401 Unauthorized when jwt subject is invalid`() {
         val jwt = mock(Jwt::class.java)
@@ -59,6 +61,7 @@ class BuildReviewControllerTests {
         assertEquals(HttpStatus.UNAUTHORIZED, ex.statusCode)
     }
 
+    /** Verifies that deleting a review delegates to the service and returns 204 No Content. */
     @Test
     fun `deleteReview returns 204 No Content and delegates to service`() {
         val buildId = UUID.randomUUID()

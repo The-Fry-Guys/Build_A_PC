@@ -36,6 +36,7 @@ class PCBuildControllerTest @Autowired constructor(
     @MockitoBean
     private lateinit var partRepository: CatalogPartRepository
 
+    /** Verifies that creating a build with any nonexistent catalog part ID fails with 400 Bad Request. */
     @Test
     fun `createBuild returns 400 Bad Request when one or more part IDs do not exist in catalog`() {
         val foundPart = CatalogPart(category = "CPU", name = "Test CPU")
@@ -54,6 +55,7 @@ class PCBuildControllerTest @Autowired constructor(
         ).andExpect(status().isBadRequest)
     }
 
+    /** Verifies that a valid build request persists the build and returns 201 Created with its parts. */
     @Test
     fun `createBuild successfully saves and returns 201 Created`() {
         val foundPart = CatalogPart(category = "GPU", name = "Test GPU")
@@ -77,6 +79,7 @@ class PCBuildControllerTest @Autowired constructor(
         verify(buildRepository).save(any(PCBuild::class.java))
     }
 
+    /** Verifies that deleting a nonexistent build returns 404 Not Found. */
     @Test
     fun `deleteBuild returns 404 Not Found when build does not exist`() {
         val buildId = UUID.randomUUID()
@@ -88,6 +91,7 @@ class PCBuildControllerTest @Autowired constructor(
         ).andExpect(status().isNotFound)
     }
 
+    /** Verifies that attempting to delete another user's build returns 403 Forbidden without deleting it. */
     @Test
     fun `deleteBuild returns 403 Forbidden when user attempts to delete a build they do not own`() {
         val buildId = UUID.randomUUID()
@@ -103,6 +107,7 @@ class PCBuildControllerTest @Autowired constructor(
         verify(buildRepository, never()).delete(any(PCBuild::class.java))
     }
 
+    /** Verifies that the build owner can delete their build and receive 204 No Content. */
     @Test
     fun `deleteBuild returns 204 No Content when user owns the build`() {
         val buildId = UUID.randomUUID()

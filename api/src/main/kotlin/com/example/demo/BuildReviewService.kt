@@ -7,12 +7,14 @@ import org.springframework.web.server.ResponseStatusException
 import java.math.BigDecimal
 import java.util.UUID
 
+/** Business logic for listing community builds and creating, viewing, and deleting build reviews. */
 @Service
 class BuildReviewService(
     private val buildReviewRepository: BuildReviewRepository,
     private val pcBuildRepository: PCBuildRepository,
     private val userRepository: UserRepository,
 ) {
+    /** Returns a paginated list of reviews for an existing PC build. */
     @Transactional(readOnly = true)
     fun listReviews(buildId: UUID, page: Int, size: Int): BuildReviewPageResponse {
         validatePagination(page, size)
@@ -28,6 +30,7 @@ class BuildReviewService(
         return BuildReviewPageResponse.from(result)
     }
 
+    /** Validates rating and comment constraints, then persists a new review for the given build. */
     @Transactional
     fun createReview(
         buildId: UUID,
@@ -72,6 +75,7 @@ class BuildReviewService(
         return BuildReviewResponse.from(saved)
     }
 
+    /** Deletes a review after verifying it belongs to the specified build and the caller is authorized. */
     @Transactional
     fun deleteReview(buildId: UUID, reviewId: UUID, userId: UUID) {
         val caller = userRepository.findById(userId).orElseThrow {
@@ -101,6 +105,7 @@ class BuildReviewService(
         buildReviewRepository.delete(review)
     }
 
+    /** Lists community builds matching an optional search query, enriched with author names, total prices, and ratings. */
     @Transactional(readOnly = true)
     fun listCommunityBuilds(
         q: String?,
@@ -143,6 +148,7 @@ class BuildReviewService(
         )
     }
 
+    /** Ensures page index is non-negative and page size stays within allowed bounds. */
     private fun validatePagination(page: Int, size: Int) {
         if (page < 0 || size !in 1..MAX_PAGE_SIZE) {
             throw ResponseStatusException(

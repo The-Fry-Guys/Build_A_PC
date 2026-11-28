@@ -10,10 +10,13 @@ import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import java.time.Instant
 import java.util.UUID
+
+/** Represents a user's 1–10 rating and written critique of a saved PC build. */
 @Entity
 @Table(name = "build_reviews", schema = "public")
 
 class BuildReview (
+    /** The PC build being reviewed. */
     @field:ManyToOne(fetch = FetchType.LAZY, optional = false)
     @field:JoinColumn(name = "build_id", nullable = false)
     var build: PCBuild,

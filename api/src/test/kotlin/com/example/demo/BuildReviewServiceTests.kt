@@ -23,6 +23,7 @@ class BuildReviewServiceTests {
         userRepository = userRepository,
     )
 
+    /** Verifies that valid review comments are trimmed before saving and mapped to the response DTO. */
     @Test
     fun `createReview trims comment and saves valid review`() {
         val buildId = UUID.randomUUID()
@@ -58,6 +59,7 @@ class BuildReviewServiceTests {
         assertEquals("Great airflow!", result.comment)
     }
 
+    /** Verifies that ratings outside the 1–10 range fail with 400 Bad Request without touching the repository. */
     @Test
     fun `createReview rejects rating outside 1 to 10`() {
         val ex = assertThrows(ResponseStatusException::class.java) {
@@ -72,6 +74,7 @@ class BuildReviewServiceTests {
         verify(buildReviewRepository, never()).save(any(BuildReview::class.java))
     }
 
+    /** Verifies that a non-admin user cannot delete another user's review and receives 403 Forbidden. */
     @Test
     fun `deleteReview throws 403 when non-admin user tries to delete another users review`() {
         val buildId = UUID.randomUUID()

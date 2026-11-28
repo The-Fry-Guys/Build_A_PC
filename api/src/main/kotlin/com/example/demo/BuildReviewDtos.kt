@@ -4,11 +4,13 @@ import org.springframework.data.domain.Page
 import java.time.Instant
 import java.util.UUID
 
+/** Request payload for submitting a new rating and comment on a PC build. */
 data class CreateBuildReviewRequest(
     val rating: Int,
     val comment: String,
 )
 
+/** Public API representation of a single build review. */
 data class BuildReviewResponse(
     val id: UUID,
 
@@ -27,6 +29,7 @@ data class BuildReviewResponse(
     val createdAt: Instant,
 ) {
     companion object {
+        /** Maps a persisted [BuildReview] entity to its response DTO. */
         fun from(review: BuildReview): BuildReviewResponse = BuildReviewResponse(
             id = checkNotNull(review.id) { "Persisted BuildReview must have an id." },
             buildId = checkNotNull(review.build.id) { "Persisted PCBuild must have an id." },
@@ -39,6 +42,7 @@ data class BuildReviewResponse(
     }
 }
 
+/** Paginated wrapper for build review listings. */
 data class BuildReviewPageResponse(
     val content: List<BuildReviewResponse>,
     val page: Int,
@@ -47,6 +51,7 @@ data class BuildReviewPageResponse(
     val totalPages: Int,
 ) {
     companion object {
+        /** Converts a Spring Data Page of BuildReview entities into a paginated response DTO. */
         fun from(result: Page<BuildReview>): BuildReviewPageResponse = BuildReviewPageResponse(
             content = result.content.map(BuildReviewResponse::from),
             page = result.number,
@@ -57,6 +62,7 @@ data class BuildReviewPageResponse(
     }
 }
 
+/** Summary of a community PC build including total part cost and aggregate review stats. */
 data class CommunityBuildResponse(
     @field:JsonProperty("build_id")
     val buildId: UUID,
@@ -76,6 +82,7 @@ data class CommunityBuildResponse(
     val createdAt: Instant,
 )
 
+/** Paginated wrapper for community build listings. */
 data class CommunityBuildPageResponse(
     val content: List<CommunityBuildResponse>,
     val page: Int,

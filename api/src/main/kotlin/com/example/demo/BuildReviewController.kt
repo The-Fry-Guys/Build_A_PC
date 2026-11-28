@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import java.util.UUID
 
+/** REST endpoints for browsing community builds and managing build reviews. */
 @RestController
 @SecurityRequirement(name = "bearerAuth")
 @RequestMapping(
@@ -24,6 +25,7 @@ import java.util.UUID
     produces = [MediaType.APPLICATION_JSON_VALUE],
 )
 class BuildReviewController(private val buildReviewService: BuildReviewService,) {
+    /** Returns a paginated list of reviews for a specific PC build. */
     @GetMapping("/{id}/reviews")
     fun listReviews(
         @PathVariable id: UUID,
@@ -34,6 +36,7 @@ class BuildReviewController(private val buildReviewService: BuildReviewService,)
         return ResponseEntity.ok(result)
     }
 
+    /** Returns a paginated list of community builds, optionally filtered by name or author. */
     @GetMapping("/community")
     fun listCommunityBuilds(
         @RequestParam(required = false) q: String?,
@@ -44,6 +47,7 @@ class BuildReviewController(private val buildReviewService: BuildReviewService,)
         return ResponseEntity.ok(result)
     }
 
+    /** Creates a new review and rating for the specified PC build as the signed-in user. */
     @PostMapping("/{id}/reviews", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun createReview(
         @PathVariable id: UUID,
@@ -56,6 +60,7 @@ class BuildReviewController(private val buildReviewService: BuildReviewService,)
         return ResponseEntity.status(HttpStatus.CREATED).body(created)
     }
 
+    /** Deletes a review if the caller is the review's author or an admin. */
     @DeleteMapping("/{id}/reviews/{reviewId}")
     fun deleteReview(
         @PathVariable id: UUID,
@@ -68,6 +73,7 @@ class BuildReviewController(private val buildReviewService: BuildReviewService,)
         return ResponseEntity.noContent().build()
     }
 
+    /** Extracts and parses the authenticated user's UUID from the JWT subject claim. */
     private fun authenticatedUserId(jwt: Jwt): UUID {
         val subject = jwt.subject ?: throw unavailableAccount()
         return try {
@@ -77,6 +83,7 @@ class BuildReviewController(private val buildReviewService: BuildReviewService,)
         }
     }
 
+    /** Builds a consistent 401 error when the JWT does not map to a valid account ID. */
     private fun unavailableAccount() = ResponseStatusException(
         HttpStatus.UNAUTHORIZED,
         "The signed-in account is unavailable. Sign in again.",
