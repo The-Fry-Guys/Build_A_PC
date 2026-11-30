@@ -1,6 +1,7 @@
 import { ApiError, getCommunityBuilds } from '../api';
 import { tokenStore } from '../tokenStore';
 
+/** Unit tests for getCommunityBuilds covering query formatting, auth headers, and API error handling. */
 describe('getCommunityBuilds', () => {
     const originalApiUrl = process.env.EXPO_PUBLIC_API_URL;
     const originalFetch = global.fetch;
@@ -15,6 +16,7 @@ describe('getCommunityBuilds', () => {
         global.fetch = originalFetch;
     });
 
+    /** Verifies that search queries are trimmed, pagination params are appended, and the bearer token is sent. */
     test('sends trimmed query, pagination params, and bearer token', async () => {
         jest.spyOn(tokenStore, 'get').mockResolvedValue('test-jwt');
 
@@ -56,6 +58,7 @@ describe('getCommunityBuilds', () => {
         expect((init.headers as Headers).get('Authorization')).toBe('Bearer test-jwt');
     });
 
+    /** Verifies that missing credentials fail fast with a 401 ApiError without making a network request. */
     test('throws 401 ApiError when no token is stored', async () => {
         jest.spyOn(tokenStore, 'get').mockResolvedValue(null);
         const fetchMock = jest.fn();
@@ -68,6 +71,7 @@ describe('getCommunityBuilds', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    /** Verifies that non-2xx server responses surface the problem detail inside an ApiError. */
     test('throws ApiError with problem detail when server returns an error', async () => {
         jest.spyOn(tokenStore, 'get').mockResolvedValue('test-jwt');
         global.fetch = jest.fn().mockResolvedValue({

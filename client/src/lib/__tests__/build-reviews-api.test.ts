@@ -5,6 +5,7 @@ import {
 } from '../api';
 import { tokenStore } from '../tokenStore';
 
+/** Unit tests for build review API helpers. */
 describe('build review API functions', () => {
     const originalApiUrl = process.env.EXPO_PUBLIC_API_URL;
     const originalFetch = global.fetch;
@@ -20,6 +21,7 @@ describe('build review API functions', () => {
         global.fetch = originalFetch;
     });
 
+    /** Verifies that getBuildReviews requests the expected paginated endpoint for a build. */
     test('getBuildReviews fetches paginated reviews for a build', async () => {
         const mockPage = {
             content: [
@@ -54,6 +56,7 @@ describe('build review API functions', () => {
         expect(init.method).toBe('GET');
     });
 
+    /** Verifies that createBuildReview sends a POST request with the JSON rating and comment payload. */
     test('createBuildReview sends POST with rating and comment JSON body', async () => {
         const created = {
             id: 'rev-2',
@@ -88,6 +91,7 @@ describe('build review API functions', () => {
         });
     });
 
+    /** Verifies that deleteBuildReview succeeds on 204 No Content (empty body) and surfaces 403 Forbidden errors. */
     test('deleteBuildReview handles 204 No Content and surfaces 403 Forbidden', async () => {
         const fetchMock = jest
             .fn()

@@ -17,6 +17,7 @@ import {
     getBuildReviews,
 } from '../lib/api';
 
+/** Props passed from the build reviews route. */
 interface BuildReviewsProps {
     buildId: string;
     buildName?: string;
@@ -37,6 +38,7 @@ export default function BuildReviews({buildId, buildName, author, currentUser,}:
     const [rating, setRating] = useState<number>(8);
     const [comment, setComment] = useState('');
 
+    /** Fetches a single page of reviews for the current build. */
     const loadReviews = useCallback(
         async (pageNum: number, signal?: AbortSignal) => {
             setLoading(true);
@@ -61,6 +63,7 @@ export default function BuildReviews({buildId, buildName, author, currentUser,}:
         return () => controller.abort();
     }, [page, loadReviews]);
 
+    /** Validates and submits a new 1–10 rating and comment, prepending it to the list. */
     const handleSubmit = async () => {
         const trimmed = comment.trim();
         if (!trimmed) {
@@ -82,6 +85,7 @@ export default function BuildReviews({buildId, buildName, author, currentUser,}:
         }
     };
 
+    /** Deletes a review on the server and removes it from local state. */
     const handleDelete = async (reviewId: string) => {
         setError(null);
         try {
@@ -92,6 +96,7 @@ export default function BuildReviews({buildId, buildName, author, currentUser,}:
         }
     };
 
+    /** Only the review's author or an admin is allowed to delete a review. */
     const canDelete = (review: BuildReview) =>
         currentUser !== null &&
         (currentUser.id === review.user_id || currentUser.role === 'ADMIN');

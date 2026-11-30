@@ -21,6 +21,7 @@ export default function CommunityBuilds() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
+    /** Fetches a paginated slice of community builds matching the search query. */
     const loadBuilds = useCallback(
         async (q: string, pageNum: number, signal?: AbortSignal) => {
             setLoading(true);
@@ -45,6 +46,7 @@ export default function CommunityBuilds() {
         return () => controller.abort();
     }, [submittedQuery, page, loadBuilds]);
 
+    /** Resets pagination to the first page and applies the trimmed search input. */
     const handleSearch = () => {
         setPage(0);
         setSubmittedQuery(query.trim());
