@@ -457,12 +457,6 @@ CREATE INDEX build_reviews_build_id_idx ON public.build_reviews USING btree (bui
 
 CREATE INDEX build_reviews_user_id_idx ON public.build_reviews USING btree (user_id);
 
-ALTER TABLE ONLY public.build_reviews
-    ADD CONSTRAINT build_reviews_build_id_fkey FOREIGN KEY (build_id) REFERENCES public.pc_builds(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.build_reviews
-    ADD CONSTRAINT build_reviews_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
 ALTER TABLE public.build_reviews ENABLE ROW LEVEL SECURITY;
 
 --
@@ -1173,3 +1167,8 @@ ALTER TABLE public.wireless_network_card_details ENABLE ROW LEVEL SECURITY;
 -- PostgreSQL database dump complete
 --
 
+ALTER TABLE ONLY public.build_reviews
+    ADD CONSTRAINT build_reviews_build_id_fkey FOREIGN KEY (build_id) REFERENCES public.pc_builds(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.build_reviews
+    ADD CONSTRAINT build_reviews_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
