@@ -1164,7 +1164,7 @@ ALTER TABLE public.wired_network_card_details ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.wireless_network_card_details ENABLE ROW LEVEL SECURITY;
 
 --
--- PostgreSQL database dump complet
+-- PostgreSQL database dump complete
 --
 
 ALTER TABLE ONLY public.build_reviews

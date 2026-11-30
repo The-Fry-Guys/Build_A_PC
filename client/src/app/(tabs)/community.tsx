@@ -1,4 +1,4 @@
-import CommunityBuilds from '../../screens/CommunityBuilds';
+import CommunityBuilds from '../../screens/CommunityBuild';
 
 export default function CommunityTab() {
     return <CommunityBuilds />;
