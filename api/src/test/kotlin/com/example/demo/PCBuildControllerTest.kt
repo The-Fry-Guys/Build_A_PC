@@ -37,6 +37,9 @@ class PCBuildControllerTest @Autowired constructor(
     private lateinit var partRepository: CatalogPartRepository
 
     /** Verifies that creating a build with any nonexistent catalog part ID fails with 400 Bad Request. */
+    @MockitoBean
+    private lateinit var compatibilityService: BuildCompatibilityService
+
     @Test
     fun `createBuild returns 400 Bad Request when one or more part IDs do not exist in catalog`() {
         val foundPart = CatalogPart(category = "CPU", name = "Test CPU")
@@ -121,5 +124,41 @@ class PCBuildControllerTest @Autowired constructor(
         ).andExpect(status().isNoContent)
 
         verify(buildRepository).delete(existingBuild)
+    }
+
+    @Test
+    fun `compatibility route returns the API tier and actionable issue`() {
+        val buildId = UUID.randomUUID()
+        val build = PCBuild(id = buildId, userId = userId, name = "Socket mismatch")
+        val cpuId = UUID.randomUUID()
+        val motherboardId = UUID.randomUUID()
+        `when`(buildRepository.findById(buildId)).thenReturn(Optional.of(build))
+        `when`(compatibilityService.evaluate(buildId)).thenReturn(
+            BuildCompatibilityResponse(
+                status = CompatibilityStatus.RED,
+                summary = "Error",
+                compatible = false,
+                issues = listOf(
+                    CompatibilityIssue(
+                        CompatibilitySeverity.ERROR,
+                        "CPU_SOCKET_MISMATCH",
+                        "CPU socket mismatch.",
+                        listOf(cpuId, motherboardId),
+                    ),
+                ),
+                facts = emptyList(),
+            ),
+        )
+
+        mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/builds/$buildId/compatibility")
+                .with(jwt().jwt { it.subject(userId.toString()) }),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("RED"))
+            .andExpect(jsonPath("$.summary").value("Error"))
+            .andExpect(jsonPath("$.compatible").value(false))
+            .andExpect(jsonPath("$.issues[0].severity").value("ERROR"))
+            .andExpect(jsonPath("$.issues[0].part_ids[0]").value(cpuId.toString()))
     }
 }

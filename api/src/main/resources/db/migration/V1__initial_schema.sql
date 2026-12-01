@@ -99,6 +99,28 @@ CREATE TABLE public.catalog_parts (
 
 
 --
+-- Name: part_compatibility_details; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.part_compatibility_details (
+    part_id uuid NOT NULL,
+    cpu_socket text,
+    memory_type text,
+    memory_modules_per_kit integer CHECK ((memory_modules_per_kit IS NULL) OR (memory_modules_per_kit > 0)),
+    memory_capacity_gb_per_kit integer CHECK ((memory_capacity_gb_per_kit IS NULL) OR (memory_capacity_gb_per_kit > 0)),
+    motherboard_m2_slots integer CHECK ((motherboard_m2_slots IS NULL) OR (motherboard_m2_slots >= 0)),
+    motherboard_sata_ports integer CHECK ((motherboard_sata_ports IS NULL) OR (motherboard_sata_ports >= 0)),
+    motherboard_usb3_headers integer CHECK ((motherboard_usb3_headers IS NULL) OR (motherboard_usb3_headers >= 0)),
+    motherboard_usb_c_headers integer CHECK ((motherboard_usb_c_headers IS NULL) OR (motherboard_usb_c_headers >= 0)),
+    gpu_power_draw_watts integer CHECK ((gpu_power_draw_watts IS NULL) OR (gpu_power_draw_watts > 0)),
+    case_max_gpu_length_mm integer CHECK ((case_max_gpu_length_mm IS NULL) OR (case_max_gpu_length_mm > 0)),
+    case_supported_motherboard_form_factors text,
+    case_usb3_header_requirements integer CHECK ((case_usb3_header_requirements IS NULL) OR (case_usb3_header_requirements >= 0)),
+    case_usb_c_header_requirements integer CHECK ((case_usb_c_header_requirements IS NULL) OR (case_usb_c_header_requirements >= 0))
+);
+
+
+--
 -- Name: cpu_cooler_details; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -505,6 +527,22 @@ ALTER TABLE ONLY public.case_fan_details
 
 ALTER TABLE ONLY public.catalog_parts
     ADD CONSTRAINT catalog_parts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: part_compatibility_details part_compatibility_details_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.part_compatibility_details
+    ADD CONSTRAINT part_compatibility_details_pkey PRIMARY KEY (part_id);
+
+
+--
+-- Name: part_compatibility_details part_compatibility_details_part_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.part_compatibility_details
+    ADD CONSTRAINT part_compatibility_details_part_id_fkey FOREIGN KEY (part_id) REFERENCES public.catalog_parts(id) ON DELETE CASCADE;
 
 
 --
@@ -1012,6 +1050,12 @@ ALTER TABLE public.case_fan_details ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.catalog_parts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: part_compatibility_details; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.part_compatibility_details ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: cpu_cooler_details; Type: ROW SECURITY; Schema: public; Owner: -

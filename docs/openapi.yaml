@@ -6,7 +6,8 @@ info:
     Implemented operations include GET /, GET /actuator/health, POST /auth/github,
     GET /me, GET /parts, GET /parts/price-range, GET /parts/{id}, POST /parts, PUT and DELETE
     /parts/{id}, GET /admin/users, PUT and DELETE /admin/users/{id},
-    GET /builds, POST /builds, GET /builds/{id}, PUT /builds/{id}, and DELETE /builds/{id}.
+    GET /builds, POST /builds, GET /builds/{id}, PUT /builds/{id}, DELETE /builds/{id}, and
+    GET /builds/{id}/compatibility.
     Catalog, user, and build lists support search or pagination as documented.
     Other operations marked planned describe the planned API contract.
     Versioned API responses use application/json and errors use application/problem+json.
@@ -446,13 +447,74 @@ components:
 
     BuildCompatibility:
       type: object
+      required: [status, summary, compatible, issues, facts]
       properties:
+        status:
+          type: string
+          enum: [GREEN, YELLOW, RED]
+          description: Green has no findings, yellow has warnings only, and red has at least one build-blocking error.
+        summary:
+          type: string
+          enum: [No issues, Warning, Error]
         compatible:
           type: boolean
+          description: True unless at least one ERROR finding means the selected parts cannot function together.
         issues:
           type: array
           items:
+            $ref: '#/components/schemas/CompatibilityIssue'
+        facts:
+          type: array
+          description: Informational selected-part properties, such as power-supply modularity.
+          items:
+            $ref: '#/components/schemas/CompatibilityFact'
+
+    CompatibilityIssue:
+      type: object
+      required: [severity, code, message, part_ids, suggested_parts]
+      properties:
+        severity:
+          type: string
+          enum: [WARNING, ERROR]
+        code:
+          type: string
+          description: Stable machine-readable compatibility rule identifier.
+        message:
+          type: string
+          description: A user-actionable explanation of the incompatibility or unavailable data.
+        part_ids:
+          type: array
+          items:
             type: string
+            format: uuid
+        suggested_parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompatiblePartSuggestion'
+
+    CompatiblePartSuggestion:
+      type: object
+      required: [part_id, category, name]
+      properties:
+        part_id:
+          type: string
+          format: uuid
+        category:
+          type: string
+        name:
+          type: string
+
+    CompatibilityFact:
+      type: object
+      required: [part_id, label, value]
+      properties:
+        part_id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        value:
+          type: string
 
     ProblemDetail:
       type: object
@@ -1240,9 +1302,14 @@ paths:
 
   /builds/{id}/compatibility:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [ Builds ]
-      summary: Planned - Evaluate build compatibility
+      summary: Evaluate build compatibility
+      description: >-
+        Evaluates an owned saved build without changing it. Red errors prevent the selected parts
+        from functioning together; yellow warnings identify non-blocking front-I/O shortfalls or
+        catalog data that is insufficient to verify an otherwise applicable rule. Socket-mismatch
+        and memory-generation errors include up to three compatible catalog replacements when known.
       security:
         - bearerAuth: [ ]
       parameters:

@@ -27,6 +27,7 @@ import java.util.UUID
 class PCBuildController(
     private val buildRepository: PCBuildRepository,
     private val partRepository: CatalogPartRepository,
+    private val compatibilityService: BuildCompatibilityService,
 ) {
     @GetMapping
     @Transactional(readOnly = true)
@@ -73,6 +74,14 @@ class PCBuildController(
     @Transactional(readOnly = true)
     fun getBuild(authentication: Authentication, @PathVariable id: UUID): BuildDetailResponse =
         ownedBuild(id, authentication.userId()).toBuildDetailResponse()
+
+    /** Evaluates an owned build without changing its saved parts or draft state. */
+    @GetMapping("/{id}/compatibility")
+    @Transactional(readOnly = true)
+    fun getCompatibility(authentication: Authentication, @PathVariable id: UUID): BuildCompatibilityResponse {
+        ownedBuild(id, authentication.userId())
+        return compatibilityService.evaluate(id)
+    }
 
     @PutMapping("/{id}")
     @Transactional

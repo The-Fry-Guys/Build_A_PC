@@ -5,6 +5,8 @@ as `api/src/main/resources/db/migration/V1__initial_schema.sql`. It supersedes t
 earlier context-only export. This is a description of that snapshot, not a live
 database inspection. The SQL file initializes fresh local/test databases; Flyway
 is not used and the file must not be replayed against the existing hosted schema.
+`V2__compatibility_schema.sql` is an explicit one-time SQL migration for the hosted
+schema and must be applied before deploying compatibility checking.
 
 ## Constraints, defaults, and nullable fields
 
@@ -22,6 +24,13 @@ is not used and the file must not be replayed against the existing hosted schema
   `numeric(10,2)`; `created_at` is non-null and defaults to `now()`.
 - `build_parts`: `build_id` and `catalog_part_id` are non-null and their pair is
   unique; `quantity` is non-null, defaults to `1`, and must be greater than zero.
+- `part_compatibility_details` is an optional one-to-one extension of a catalog
+  part. It records the structured values not available in the imported category
+  tables: CPU socket, memory generation/modules/capacity, motherboard M.2/SATA and
+  front-I/O header counts, GPU power draw, and case clearance/form-factor/front-I/O
+  requirements. Its non-null counts must be positive or nonnegative as appropriate.
+  A null value means the catalog cannot verify that rule and produces a warning when
+  the rule is otherwise applicable; it is never interpreted as zero.
 - Every non-key column in the category detail tables is nullable.
   `memory_details.price_per_gb` and `internal_hard_drive_details.price_per_gb`
   use `numeric(10,3)`; other detail-table numeric fields have no declared precision.
@@ -41,7 +50,8 @@ is not used and the file must not be replayed against the existing hosted schema
   implemented.
 - Deleting a catalog part cascades to its `case_details`, `cpu_cooler_details`,
   `cpu_details`, `internal_hard_drive_details`, `memory_details`,
-  `motherboard_details`, `power_supply_details`, and `video_card_details` rows.
+  `motherboard_details`, `part_compatibility_details`, `power_supply_details`, and
+  `video_card_details` rows.
 - All remaining foreign keys use the default `NO ACTION`. In particular, build
   selections and the other category detail rows can block catalog-part deletion.
 - Deleting a user cascades to their identities, PC builds, and `build_reviews`;
@@ -131,6 +141,23 @@ erDiagram
       integer rating
       text comment
       timestamptz created_at
+    }
+
+    PART_COMPATIBILITY_DETAILS {
+        uuid part_id PK, FK
+        text cpu_socket
+        text memory_type
+        integer memory_modules_per_kit
+        integer memory_capacity_gb_per_kit
+        integer motherboard_m2_slots
+        integer motherboard_sata_ports
+        integer motherboard_usb3_headers
+        integer motherboard_usb_c_headers
+        integer gpu_power_draw_watts
+        integer case_max_gpu_length_mm
+        text case_supported_motherboard_form_factors
+        integer case_usb3_header_requirements
+        integer case_usb_c_header_requirements
     }
 
     CPU_DETAILS {
@@ -355,6 +382,7 @@ erDiagram
     PC_BUILDS ||--o{ BUILD_PARTS : contains
     PC_BUILDS ||--o{ BUILD_REVIEWS : receives
     CATALOG_PARTS ||--o{ BUILD_PARTS : selected_as
+    CATALOG_PARTS ||--o| PART_COMPATIBILITY_DETAILS : has
 
     CATALOG_PARTS ||--o| CPU_DETAILS : has
     CATALOG_PARTS ||--o| CPU_COOLER_DETAILS : has

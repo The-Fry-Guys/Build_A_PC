@@ -46,5 +46,13 @@ The API issues a one-hour app JWT and enforces ownership and current database ad
 roles. Android stores the token in SecureStore; web uses sessionStorage. Provider
 secrets stay on the API. Local development uses HTTP; production must use HTTPS.
 
+Build compatibility is evaluated in the API after the ownership check, using the
+saved build's catalog details. The client receives a tiered, read-only result rather
+than duplicating hardware rules locally: green means no applicable issue was found,
+yellow identifies non-blocking fit/front-I/O or missing-specification warnings, and
+red identifies parts that cannot function together. This keeps web and Android
+results identical and makes catalog-data gaps visible instead of treating them as a
+successful check.
+
 See [OAuth sequence](auth-sequence.md), [data model](erd.md),
 [API contract](openapi.yaml), [security](security.md), and [decisions](adr/).
