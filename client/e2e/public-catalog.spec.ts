@@ -38,7 +38,7 @@ test('guests can browse and search parts, return to sign-in, and cannot access a
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in with GitHub' })).toBeVisible();
 
-  for (const path of ['/alex-pc', '/builds', '/profile', '/admin']) {
+  for (const path of ['/my-build', '/alex-pc', '/builds', '/profile', '/admin']) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('button', { name: 'Sign in with GitHub' })).toBeVisible();

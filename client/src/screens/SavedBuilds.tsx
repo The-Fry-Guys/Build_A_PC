@@ -47,7 +47,7 @@ export default function SavedBuilds() {
                 created_at: part.created_at,
                 quantity: part.quantity,
             })));
-            router.push('/alex-pc' as Href);
+            router.push('/my-build' as Href);
         } catch (error) {
             setEditError(error instanceof Error ? error.message : 'Could not load this build.');
         } finally {

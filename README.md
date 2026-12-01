@@ -88,6 +88,26 @@ and the emulator. Create and start a virtual device named `Pixel_9`. Configure t
 root `.env` and `client/.env`; Docker is not needed when the API uses the hosted
 Supabase database.
 
+The APK command checks Java before prebuild or bundling. It uses `JAVA_HOME` if
+set (including in `client/.env.local`), otherwise searches `PATH`, standard Android
+Studio installations, and common system JDK folders. It requires a full JDK with
+`javac`; Java 17–26 is accepted for the current Gradle 9.4.1 wrapper. JDK 21 is
+recommended; Android Studio's bundled Java 25 has also been tested locally.
+If Java is missing, install JDK 21 or Android Studio and retry. The script prints
+the selected Java directory and only changes the build's child environment.
+
+For nonstandard installations, add absolute paths to the Git-ignored
+`client/.env.local` (no `export`, `~`, or `$HOME`):
+
+```dotenv
+JAVA_HOME=/absolute/path/to/jdk
+ANDROID_HOME=/absolute/path/to/Android/Sdk
+```
+
+On Windows, forward slashes work, for example
+`JAVA_HOME=C:/Program Files/Android/Android Studio/jbr`. SDK installation, a
+running emulator, and Google signing-key registration are still required.
+
 1. Start **Pixel_9** in Android Studio → Device Manager.
 2. From `api/`, load the root `.env` into the shell and start the backend:
 
@@ -109,8 +129,9 @@ Supabase database.
 4. Wait for the app to open, then test GitHub sign-in, restarting the app, and
    logout. This standalone build does **not** need Metro running.
 
-The command targets Pixel_9 and permits local HTTP only to the emulator's host
-address, `10.0.2.2`. It restores normal generated network settings afterward.
+The command targets Pixel_9 and currently uses the hosted Render API. Its emulator
+network policy permits local HTTP only to `10.0.2.2`; it restores normal generated
+network settings afterward.
 The APK is saved at `client/android/app/build/outputs/apk/release/app-release.apk`.
 Rebuild with this command after code changes; this setup is for emulator testing,
 not production or physical phones.

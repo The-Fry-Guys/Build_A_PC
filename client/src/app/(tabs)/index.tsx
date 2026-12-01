@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAndroidGitHub } from '@/auth/github-context';
 import { useSession } from '@/auth/session-provider';
 import GitHubLogin from '@/components/github-login';
+import GoogleLogin from '@/components/google-login';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -23,9 +24,16 @@ export default function HomeScreen() {
         <View style={styles.card}>
           <ThemedText type="title">Build a PC</ThemedText>
           <ThemedText themeColor="textSecondary">
-            Browse PC parts without signing in, or sign in with GitHub to manage your build.
+            Browse PC parts without signing in, or sign in with GitHub or Google to manage your build.
           </ThemedText>
-          {busy ? <ActivityIndicator accessibilityLabel="Loading session" /> : <GitHubLogin />}
+          {busy ? (
+            <ActivityIndicator accessibilityLabel="Loading session" />
+          ) : (
+            <View style={{ gap: Spacing.three }}>
+              <GitHubLogin />
+              <GoogleLogin />
+            </View>
+          )}
           <Link href={'/parts' as Href}>Browse parts as a guest</Link>
           {error ? (
             <View style={styles.error}>
