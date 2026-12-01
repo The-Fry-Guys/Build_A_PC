@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('guests can browse and search parts, return to sign-in, and cannot access account routes', async ({ page }) => {
   test.setTimeout(240_000);
