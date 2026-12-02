@@ -22,6 +22,7 @@ import java.util.UUID
 class AdminUserController(private val service: AdminUserService) {
     /** Returns a bounded, non-cacheable page of matching account profiles. */
     @GetMapping
+    /** Handles get Users. */
     fun getUsers(
         @RequestParam(required = false) q: String?,
         @RequestParam(defaultValue = "0") page: Int,
@@ -32,16 +33,19 @@ class AdminUserController(private val service: AdminUserService) {
 
     /** Updates only the user's email and display name; role is never accepted from the request. */
     @PutMapping("/{id}")
+    /** Handles update User. */
     fun updateUser(@PathVariable id: UUID, @RequestBody request: AdminUserUpdateRequest): AuthUserResponse =
         service.updateUser(id, request)
 
     /** Removes an account unless it is the account making this request. */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    /** Handles delete User. */
     fun deleteUser(authentication: Authentication, @PathVariable id: UUID) =
         service.deleteUser(id, authentication.principalUserId())
 }
 
+/** Handles principal User Id. */
 private fun Authentication.principalUserId(): UUID = try {
     UUID.fromString(name)
 } catch (_: IllegalArgumentException) {

@@ -32,6 +32,7 @@ class AccountServiceTests {
     @Autowired
     private lateinit var entityManager: EntityManager
 
+    /** Verifies new Identity. */
     private fun newIdentity() = ProviderIdentity(
         provider = AuthProvider.GITHUB,
         providerUserId = UUID.randomUUID().toString(),
@@ -41,6 +42,7 @@ class AccountServiceTests {
     )
 
     @Test
+    /** Verifies new verified identity creates a user and identity. */
     fun `new verified identity creates a user and identity`() {
         val input = newIdentity()
         val result = service.findOrCreate(input)
@@ -64,6 +66,7 @@ class AccountServiceTests {
     }
 
     @Test
+    /** Verifies known identity returns its user before checking email. */
     fun `known identity returns its user before checking email`() {
         val input = newIdentity()
         val original = service.findOrCreate(input)
@@ -88,6 +91,7 @@ class AccountServiceTests {
     }
 
     @Test
+    /** Verifies new unverified identity is rejected without saving records. */
     fun `new unverified identity is rejected without saving records`() {
         val input = newIdentity().copy(emailVerified = false)
         val userCount = users.count()
@@ -103,6 +107,7 @@ class AccountServiceTests {
     }
 
     @Test
+    /** Verifies existing Google email rejects a new Git Hub identity. */
     fun `existing Google email rejects a new GitHub identity`() {
         val github = newIdentity()
         service.findOrCreate(

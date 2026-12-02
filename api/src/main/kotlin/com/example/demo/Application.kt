@@ -12,6 +12,7 @@ class Application {
 
 	/** Lists registered beans after application startup. */
 	@Bean
+	/** Handles command Line Runner. */
 	fun commandLineRunner(ctx: ApplicationContext) = CommandLineRunner {
 		println("Let's inspect the beans provided by Spring Boot:")
 		val beanNames = ctx.beanDefinitionNames

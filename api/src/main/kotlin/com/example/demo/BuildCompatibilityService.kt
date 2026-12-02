@@ -12,12 +12,13 @@ class BuildCompatibilityService(
 ) {
     /** Evaluates one saved build without mutating the build or its selected catalog parts. */
     @Transactional(readOnly = true)
+    /** Handles evaluate. */
     fun evaluate(buildId: UUID): BuildCompatibilityResponse {
         val parts = snapshots.findForBuild(buildId)
-        val issues = evaluator.evaluate(parts).map { issue -> issue.copy(suggestedParts = suggestionsFor(issue, parts)) }
+        val checks = evaluator.evaluate(parts).map { check -> check.copy(suggestedParts = suggestionsFor(check, parts)) }
         val status = when {
-            issues.any { it.severity == CompatibilitySeverity.ERROR } -> CompatibilityStatus.RED
-            issues.isNotEmpty() -> CompatibilityStatus.YELLOW
+            checks.any { it.outcome == CompatibilityCheckOutcome.INCOMPATIBLE && it.impact == CompatibilityImpact.HARD_CONFLICT } -> CompatibilityStatus.RED
+            checks.any { it.outcome != CompatibilityCheckOutcome.COMPATIBLE } -> CompatibilityStatus.YELLOW
             else -> CompatibilityStatus.GREEN
         }
         return BuildCompatibilityResponse(
@@ -28,26 +29,30 @@ class BuildCompatibilityService(
                 CompatibilityStatus.RED -> "Error"
             },
             compatible = status != CompatibilityStatus.RED,
-            issues = issues,
+            checks = checks,
             facts = parts.mapNotNull { it.psuModularityFact() },
         )
     }
 
     /** Finds alternatives only when the problem has enough information for a reliable query. */
     private fun suggestionsFor(
-        issue: CompatibilityIssue,
+        check: CompatibilityCheck,
         parts: List<CompatibilityPartSnapshot>,
     ): List<CompatiblePartSuggestion> {
         val cpu = parts.singleOrNull { it.category.equals("cpu", ignoreCase = true) }
         val motherboard = parts.singleOrNull { it.category.equals("motherboard", ignoreCase = true) }
-        return when (issue.code) {
+        if (check.outcome != CompatibilityCheckOutcome.INCOMPATIBLE || check.impact != CompatibilityImpact.HARD_CONFLICT) return emptyList()
+        return when (check.code) {
             "CPU_SOCKET_MISMATCH" -> listOfNotNull(
                 motherboard?.motherboardSocket?.takeIf { it.isNotBlank() }?.let { snapshots.findCpuSuggestions(it) },
                 cpu?.cpuSocket?.takeIf { it.isNotBlank() }?.let { snapshots.findMotherboardSuggestions(it) },
-            ).flatten().distinctBy { it.partId }.take(MAX_SUGGESTIONS)
+            ).flatten().distinctBy { it.partId }.take(MAX_SUGGESTIONS).map { suggestion ->
+                suggestion.copy(satisfiesRequirement = "Matches the selected CPU/motherboard socket.")
+            }
             "MEMORY_TYPE_MISMATCH" -> motherboard?.memoryType?.takeIf { it.isNotBlank() }
                 ?.let { snapshots.findMemorySuggestions(it, motherboard.motherboardMemorySlots) }
                 ?.take(MAX_SUGGESTIONS)
+                ?.map { suggestion -> suggestion.copy(satisfiesRequirement = "Uses the motherboard's supported ${motherboard.memoryType} memory type.") }
                 .orEmpty()
             else -> emptyList()
         }

@@ -8,6 +8,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
 const DURATION = 600;
 
+/** Handles Animated Splash Overlay. */
 export function AnimatedSplashOverlay() {
   const [animate, setAnimate] = useState(false);
   const [visible, setVisible] = useState(true);
@@ -95,6 +96,7 @@ const glowKeyframe = new Keyframe({
   },
 });
 
+/** Handles Animated Icon. */
 export function AnimatedIcon() {
   return (
     <View style={styles.iconContainer}>

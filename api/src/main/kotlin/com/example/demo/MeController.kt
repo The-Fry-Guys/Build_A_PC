@@ -30,6 +30,7 @@ class MeController(
 ) {
     /** Loads current profile data rather than trusting copied profile claims. */
     @GetMapping
+    /** Handles me. */
     fun me(
         @Parameter(hidden = true)
         @AuthenticationPrincipal jwt: Jwt,
@@ -42,6 +43,7 @@ class MeController(
 
     /** Updates the user's profile information. */
     @PutMapping(consumes = [MediaType.APPLICATION_JSON_VALUE])
+    /** Handles update Profile. */
     fun updateProfile(
         @Parameter(hidden = true)
         @AuthenticationPrincipal jwt: Jwt,
@@ -54,6 +56,7 @@ class MeController(
 
     /** Deletes the user's account and all associated data. */
     @DeleteMapping
+    /** Handles delete Account. */
     fun deleteAccount(
         @Parameter(hidden = true)
         @AuthenticationPrincipal jwt: Jwt,
@@ -63,6 +66,7 @@ class MeController(
         return ResponseEntity.noContent().build()
     }
 
+    /** Handles get Authenticated User. */
     private fun getAuthenticatedUser(jwt: Jwt): User {
         val subject = jwt.subject ?: throw unavailableAccount()
         val userId = try {
@@ -73,6 +77,7 @@ class MeController(
         return users.findById(userId).orElseThrow { unavailableAccount() }
     }
 
+    /** Handles unavailable Account. */
     private fun unavailableAccount() = ResponseStatusException(
         HttpStatus.UNAUTHORIZED,
         "The signed-in account is unavailable. Sign in again.",

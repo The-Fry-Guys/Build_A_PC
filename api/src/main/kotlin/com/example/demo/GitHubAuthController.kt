@@ -26,6 +26,7 @@ class GitHubAuthController(
         "/github",
         consumes = [MediaType.APPLICATION_JSON_VALUE],
     )
+    /** Handles login. */
     fun login(
         @Valid @RequestBody request: GitHubLoginRequest,
     ): ResponseEntity<GitHubLoginResponse> {

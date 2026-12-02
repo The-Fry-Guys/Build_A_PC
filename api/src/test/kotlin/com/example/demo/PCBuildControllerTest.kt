@@ -41,6 +41,7 @@ class PCBuildControllerTest @Autowired constructor(
     private lateinit var compatibilityService: BuildCompatibilityService
 
     @Test
+    /** Verifies create Build returns 400 Bad Request when one or more part IDs do not exist in catalog. */
     fun `createBuild returns 400 Bad Request when one or more part IDs do not exist in catalog`() {
         val foundPart = CatalogPart(category = "CPU", name = "Test CPU")
         val validPartId = foundPart.id
@@ -60,6 +61,7 @@ class PCBuildControllerTest @Autowired constructor(
 
     /** Verifies that a valid build request persists the build and returns 201 Created with its parts. */
     @Test
+    /** Verifies create Build successfully saves and returns 201 Created. */
     fun `createBuild successfully saves and returns 201 Created`() {
         val foundPart = CatalogPart(category = "GPU", name = "Test GPU")
         val request = CreateBuildRequest("Dream PC", listOf(foundPart.id))
@@ -84,6 +86,7 @@ class PCBuildControllerTest @Autowired constructor(
 
     /** Verifies that deleting a nonexistent build returns 404 Not Found. */
     @Test
+    /** Verifies delete Build returns 404 Not Found when build does not exist. */
     fun `deleteBuild returns 404 Not Found when build does not exist`() {
         val buildId = UUID.randomUUID()
         `when`(buildRepository.findById(buildId)).thenReturn(Optional.empty())
@@ -96,6 +99,7 @@ class PCBuildControllerTest @Autowired constructor(
 
     /** Verifies that attempting to delete another user's build returns 403 Forbidden without deleting it. */
     @Test
+    /** Verifies delete Build returns 403 Forbidden when user attempts to delete a build they do not own. */
     fun `deleteBuild returns 403 Forbidden when user attempts to delete a build they do not own`() {
         val buildId = UUID.randomUUID()
         val existingBuild = PCBuild(id = buildId, userId = otherUserId, name = "Target's Build")
@@ -112,6 +116,7 @@ class PCBuildControllerTest @Autowired constructor(
 
     /** Verifies that the build owner can delete their build and receive 204 No Content. */
     @Test
+    /** Verifies delete Build returns 204 No Content when user owns the build. */
     fun `deleteBuild returns 204 No Content when user owns the build`() {
         val buildId = UUID.randomUUID()
         val existingBuild = PCBuild(id = buildId, userId = userId, name = "My Build")
@@ -127,6 +132,7 @@ class PCBuildControllerTest @Autowired constructor(
     }
 
     @Test
+    /** Verifies compatibility route returns the API tier and actionable issue. */
     fun `compatibility route returns the API tier and actionable issue`() {
         val buildId = UUID.randomUUID()
         val build = PCBuild(id = buildId, userId = userId, name = "Socket mismatch")
@@ -138,9 +144,11 @@ class PCBuildControllerTest @Autowired constructor(
                 status = CompatibilityStatus.RED,
                 summary = "Error",
                 compatible = false,
-                issues = listOf(
-                    CompatibilityIssue(
-                        CompatibilitySeverity.ERROR,
+                checks = listOf(
+                    CompatibilityCheck(
+                        CompatibilityCheckOutcome.INCOMPATIBLE,
+                        CompatibilityImpact.HARD_CONFLICT,
+                        CompatibilityBasis.VERIFIED_CATALOG,
                         "CPU_SOCKET_MISMATCH",
                         "CPU socket mismatch.",
                         listOf(cpuId, motherboardId),
@@ -158,7 +166,8 @@ class PCBuildControllerTest @Autowired constructor(
             .andExpect(jsonPath("$.status").value("RED"))
             .andExpect(jsonPath("$.summary").value("Error"))
             .andExpect(jsonPath("$.compatible").value(false))
-            .andExpect(jsonPath("$.issues[0].severity").value("ERROR"))
-            .andExpect(jsonPath("$.issues[0].part_ids[0]").value(cpuId.toString()))
+            .andExpect(jsonPath("$.checks[0].outcome").value("INCOMPATIBLE"))
+            .andExpect(jsonPath("$.checks[0].impact").value("HARD_CONFLICT"))
+            .andExpect(jsonPath("$.checks[0].part_ids[0]").value(cpuId.toString()))
     }
 }

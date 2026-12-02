@@ -5,8 +5,9 @@ as `api/src/main/resources/db/migration/V1__initial_schema.sql`. It supersedes t
 earlier context-only export. This is a description of that snapshot, not a live
 database inspection. The SQL file initializes fresh local/test databases; Flyway
 is not used and the file must not be replayed against the existing hosted schema.
-`V2__compatibility_schema.sql` is an explicit one-time SQL migration for the hosted
-schema and must be applied before deploying compatibility checking.
+`V2__compatibility_schema.sql` and `V3__compatibility_capacity_schema.sql` are
+explicit one-time SQL migrations for the hosted schema and must be applied in order
+before deploying compatibility checking.
 
 ## Constraints, defaults, and nullable fields
 
@@ -27,7 +28,8 @@ schema and must be applied before deploying compatibility checking.
 - `part_compatibility_details` is an optional one-to-one extension of a catalog
   part. It records the structured values not available in the imported category
   tables: CPU socket, memory generation/modules/capacity, motherboard M.2/SATA and
-  front-I/O header counts, GPU power draw, and case clearance/form-factor/front-I/O
+  front-I/O and fan-header counts, PSU form factor/PCIe connector count, GPU power
+  draw/PCIe connector requirement, and case clearance/form-factor/front-I/O/PSU
   requirements. Its non-null counts must be positive or nonnegative as appropriate.
   A null value means the catalog cannot verify that rule and produces a warning when
   the rule is otherwise applicable; it is never interpreted as zero.

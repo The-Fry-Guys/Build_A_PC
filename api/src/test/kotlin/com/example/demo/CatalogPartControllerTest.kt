@@ -37,6 +37,7 @@ class CatalogPartControllerTest @Autowired constructor(private val mvc: MockMvc)
 
     /** Verifies that providing a category query parameter returns matching catalog parts. */
     @Test
+    /** Verifies get Parts filters by category when category param is provided. */
     fun `getParts filters by category when category param is provided`() {
         val cpuPart = CatalogPart(
             id = UUID.randomUUID(),
@@ -61,6 +62,7 @@ class CatalogPartControllerTest @Autowired constructor(private val mvc: MockMvc)
 
     /** Verifies that querying a category with no matching parts returns 200 OK with an empty content list. */
     @Test
+    /** Verifies get Parts returns empty list when category has no matches. */
     fun `getParts returns empty list when category has no matches`() {
         val emptyPage = PageImpl<CatalogPart>(emptyList())
 

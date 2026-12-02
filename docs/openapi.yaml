@@ -447,54 +447,96 @@ components:
 
     BuildCompatibility:
       type: object
-      required: [status, summary, compatible, issues, facts]
+      required: [status, summary, compatible, checks, facts]
       properties:
         status:
           type: string
           enum: [GREEN, YELLOW, RED]
-          description: Green has no findings, yellow has warnings only, and red has at least one build-blocking error.
+          description: Green means every applicable check is compatible; yellow has an unknown result or incompatible recommendation; red has an incompatible hard conflict.
         summary:
           type: string
           enum: [No issues, Warning, Error]
         compatible:
           type: boolean
-          description: True unless at least one ERROR finding means the selected parts cannot function together.
-        issues:
+          description: False only when a confirmed hard conflict prevents the selected parts from functioning together.
+        checks:
           type: array
           items:
-            $ref: '#/components/schemas/CompatibilityIssue'
+            $ref: '#/components/schemas/CompatibilityCheck'
         facts:
           type: array
           description: Informational selected-part properties, such as power-supply modularity.
           items:
             $ref: '#/components/schemas/CompatibilityFact'
 
-    CompatibilityIssue:
+    CompatibilityCheck:
       type: object
-      required: [severity, code, message, part_ids, suggested_parts]
+      required: [outcome, impact, basis, code, message, part_ids, compared_specifications, missing_specifications, suggested_parts]
       properties:
-        severity:
+        outcome:
           type: string
-          enum: [WARNING, ERROR]
+          enum: [COMPATIBLE, INCOMPATIBLE, UNKNOWN]
+          description: Unknown is neither a pass nor a confirmed failure; required catalog data is absent.
+        impact:
+          type: string
+          enum: [HARD_CONFLICT, RECOMMENDATION]
+          description: Hard conflicts block assembly or operation. Recommendations include non-blocking limitations and estimates.
+        basis:
+          type: string
+          enum: [VERIFIED_CATALOG, INCOMPLETE_CATALOG, INFERRED, ESTIMATED]
+          description: Source quality for this result. Incomplete catalog marks a result blocked by missing fields. Price is never used as compatibility evidence.
         code:
           type: string
           description: Stable machine-readable compatibility rule identifier.
         message:
           type: string
-          description: A user-actionable explanation of the incompatibility or unavailable data.
+          description: User-actionable explanation of the comparison, conflict, or unavailable data.
         part_ids:
           type: array
           items:
             type: string
             format: uuid
+        compared_specifications:
+          type: array
+          description: Catalog values compared by this check, including quantity-aware totals.
+          items:
+            $ref: '#/components/schemas/CompatibilitySpecification'
+        missing_specifications:
+          type: array
+          description: Required catalog values that prevent a confirmed result.
+          items:
+            $ref: '#/components/schemas/MissingCompatibilitySpecification'
         suggested_parts:
           type: array
+          description: Alternatives only for confirmed hard conflicts.
           items:
             $ref: '#/components/schemas/CompatiblePartSuggestion'
 
+    CompatibilitySpecification:
+      type: object
+      required: [part_id, specification, value]
+      properties:
+        part_id:
+          type: string
+          format: uuid
+        specification:
+          type: string
+        value:
+          type: string
+
+    MissingCompatibilitySpecification:
+      type: object
+      required: [part_id, specification]
+      properties:
+        part_id:
+          type: string
+          format: uuid
+        specification:
+          type: string
+
     CompatiblePartSuggestion:
       type: object
-      required: [part_id, category, name]
+      required: [part_id, category, name, satisfies_requirement]
       properties:
         part_id:
           type: string
@@ -503,6 +545,9 @@ components:
           type: string
         name:
           type: string
+        satisfies_requirement:
+          type: string
+          description: The confirmed conflicting requirement this alternative satisfies.
 
     CompatibilityFact:
       type: object
@@ -1306,10 +1351,11 @@ paths:
       tags: [ Builds ]
       summary: Evaluate build compatibility
       description: >-
-        Evaluates an owned saved build without changing it. Red errors prevent the selected parts
-        from functioning together; yellow warnings identify non-blocking front-I/O shortfalls or
-        catalog data that is insufficient to verify an otherwise applicable rule. Socket-mismatch
-        and memory-generation errors include up to three compatible catalog replacements when known.
+        Evaluates an owned saved build without changing it. Each applicable check reports a
+        compatible, incompatible, or unknown outcome; compared and missing catalog specifications;
+        and whether its result is verified, inferred, or estimated. Red indicates a confirmed hard
+        conflict. Yellow indicates an unknown result or an incompatible recommendation, including
+        the CPU/GPU-only PSU headroom estimate. Suggestions are returned only for confirmed hard conflicts.
       security:
         - bearerAuth: [ ]
       parameters:

@@ -62,15 +62,18 @@ class ApiHttpIntegrationTests {
 
     // HTTP handlers run on server threads, so cleanup must not rely on a test transaction.
     @AfterEach
+    /** Verifies clean Up. */
     fun cleanUp() {
         jdbc.update("DELETE FROM public.users WHERE email = ?", email)
     }
 
+    /** Verifies request. */
     private fun request(): RequestSpecification = given()
         .baseUri("http://127.0.0.1")
         .port(port)
         .accept(ContentType.JSON)
 
+    /** Verifies login Request. */
     private fun loginRequest(code: String = "test-code", verifier: String = "v".repeat(43)) =
         json.writeValueAsString(
             mapOf(
@@ -80,14 +83,17 @@ class ApiHttpIntegrationTests {
             ),
         )
 
+    /** Verifies verified Git Hub. */
     private fun verifiedGitHub() {
         `when`(github.exchange(anyString(), anyString(), anyString())).thenReturn(
             ProviderIdentity(AuthProvider.GITHUB, providerId, email, true, "HTTP Test User"),
         )
     }
 
+    /** Verifies parse. */
     private fun parse(body: String): JsonNode = json.readTree(body)
 
+    /** Verifies assert Problem. */
     private fun assertProblem(body: String, status: Int, path: String) {
         val problem = parse(body)
         assertEquals(status, problem.path("status").intValue())
@@ -96,6 +102,7 @@ class ApiHttpIntegrationTests {
     }
 
     @Test
+    /** Verifies login persists identity returns a signed token and authenticates me over HTTP. */
     fun `login persists identity returns a signed token and authenticates me over HTTP`() {
         verifiedGitHub()
 
@@ -137,6 +144,7 @@ class ApiHttpIntegrationTests {
     }
 
     @Test
+    /** Verifies invalid PKCE returns 400 without reaching Git Hub or creating an account. */
     fun `invalid PKCE returns 400 without reaching GitHub or creating an account`() {
         val body = request().contentType(ContentType.JSON).body(loginRequest(verifier = "invalid"))
             .post("/api/v1/auth/github")
@@ -149,6 +157,7 @@ class ApiHttpIntegrationTests {
     }
 
     @Test
+    /** Verifies missing token returns 401 through the real server security filter. */
     fun `missing token returns 401 through the real server security filter`() {
         val body = request().get("/api/v1/me")
             .then().statusCode(401).contentType("application/problem+json")
@@ -159,6 +168,7 @@ class ApiHttpIntegrationTests {
     }
 
     @Test
+    /** Verifies malformed token returns 401 through the real server security filter. */
     fun `malformed token returns 401 through the real server security filter`() {
         val body = request().header("Authorization", "Bearer not-a-jwt").get("/api/v1/me")
             .then().statusCode(401).contentType("application/problem+json")
@@ -167,6 +177,7 @@ class ApiHttpIntegrationTests {
     }
 
     @Test
+    /** Verifies regular user gets 403 for the admin namespace over HTTP. */
     fun `regular user gets 403 for the admin namespace over HTTP`() {
         val user = users.saveAndFlush(User(email = email))
         val body = request().header("Authorization", "Bearer ${tokens.issueFor(user)}")
@@ -178,6 +189,7 @@ class ApiHttpIntegrationTests {
     }
 
     @Test
+    /** Verifies missing catalog part returns 404 from the real database backed route. */
     fun `missing catalog part returns 404 from the real database-backed route`() {
         val id = UUID.randomUUID()
         val body = request().get("/api/v1/parts/$id")
@@ -187,6 +199,7 @@ class ApiHttpIntegrationTests {
     }
 
     @Test
+    /** Verifies verified email conflict returns 409 and retains only the original identity. */
     fun `verified email conflict returns 409 and retains only the original identity`() {
         val user = users.saveAndFlush(User(email = email))
         identities.saveAndFlush(Identity(user, AuthProvider.GOOGLE, "google-$providerId"))
@@ -206,6 +219,7 @@ class ApiHttpIntegrationTests {
     }
 
     @Test
+    /** Verifies unverified provider email returns 400 and creates no account. */
     fun `unverified provider email returns 400 and creates no account`() {
         `when`(github.exchange(anyString(), anyString(), anyString())).thenThrow(EmailNotVerifiedException())
         val body = request().contentType(ContentType.JSON).body(loginRequest())
@@ -217,6 +231,7 @@ class ApiHttpIntegrationTests {
     }
 
     @Test
+    /** Verifies Swagger UI and handwritten contract are served without authentication. */
     fun `Swagger UI and handwritten contract are served without authentication`() {
         val contract = request().accept("*/*").get("/openapi.yaml")
             .then().statusCode(200).extract().asString()
@@ -234,6 +249,7 @@ class ApiHttpIntegrationTests {
     }
 
     @Test
+    /** Verifies Spring Doc exposes implemented routes and the Bearer scheme. */
     fun `SpringDoc exposes implemented routes and the Bearer scheme`() {
         val generated = request().get("/v3/api-docs")
             .then().statusCode(200).contentType(ContentType.JSON)

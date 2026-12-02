@@ -14,6 +14,7 @@ export const AndroidGitHubContext = createContext<AndroidGitHubState>({
   start: () => {},
 });
 
+/** Handles use Android Git Hub. */
 export function useAndroidGitHub() {
   return useContext(AndroidGitHubContext);
 }

@@ -32,6 +32,7 @@ export function AdminQueryProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     if (Platform.OS === 'web') {
+      /** Handles on Focus. */
       const onFocus = () => { void refresh(); };
       window.addEventListener('focus', onFocus);
       return () => window.removeEventListener('focus', onFocus);

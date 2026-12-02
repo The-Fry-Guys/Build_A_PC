@@ -23,6 +23,7 @@ class AccountAuthErrorTests {
         "google,409,Conflict,This email is already registered with Google. Sign in with that provider.",
         "unexpected,500,Internal Server Error,An unexpected error occurred.",
     )
+    /** Verifies account errors return the expected problem details. */
     fun `account errors return the expected problem details`(
         kind: String,
         expectedStatus: Int,
@@ -49,6 +50,7 @@ class AccountAuthErrorTests {
     @RestController
     class ErrorController {
         @GetMapping("/test/account-error")
+        /** Verifies fail. */
         fun fail(@RequestParam kind: String): String =
             when (kind) {
                 "unverified" -> throw EmailNotVerifiedException()

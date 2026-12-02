@@ -15,10 +15,12 @@ import java.util.UUID
 interface CatalogPartRepository : JpaRepository<CatalogPart, UUID>, JpaSpecificationExecutor<CatalogPart> {
     /** Returns the smallest listed catalog price, ignoring parts without a price. */
     @Query("select min(part.price) from CatalogPart part")
+    /** Handles find Minimum Price. */
     fun findMinimumPrice(): BigDecimal?
 
     /** Returns the largest listed catalog price, ignoring parts without a price. */
     @Query("select max(part.price) from CatalogPart part")
+    /** Handles find Maximum Price. */
     fun findMaximumPrice(): BigDecimal?
 
     /** Returns catalog parts in a requested category using bounded pagination. */
@@ -36,10 +38,12 @@ interface CatalogPartRepository : JpaRepository<CatalogPart, UUID>, JpaSpecifica
         countQuery = "SELECT COUNT(*) FROM public.catalog_parts",
         nativeQuery = true,
     )
+    /** Handles find Most Used. */
     fun findMostUsed(pageable: Pageable): Page<CatalogPart>
 
     /** Serializes administrative deletion against inserts of build selections referencing the part. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select part from CatalogPart part where part.id = :id")
+    /** Handles find By Id For Update. */
     fun findByIdForUpdate(@Param("id") id: UUID): CatalogPart?
 }

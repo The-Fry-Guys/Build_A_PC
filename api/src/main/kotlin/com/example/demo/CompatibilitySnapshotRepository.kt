@@ -62,6 +62,7 @@ class CompatibilitySnapshotRepository(private val jdbc: JdbcTemplate) {
             )
         }
 
+    /** Handles to Snapshot. */
     private fun ResultSet.toSnapshot() = CompatibilityPartSnapshot(
         partId = getObject("part_id", UUID::class.java),
         category = getString("category"),
@@ -73,6 +74,7 @@ class CompatibilitySnapshotRepository(private val jdbc: JdbcTemplate) {
         motherboardFormFactor = getString("motherboard_form_factor"),
         motherboardMemorySlots = getIntOrNull("motherboard_memory_slots"),
         motherboardMaxMemoryGb = getIntOrNull("motherboard_max_memory_gb"),
+        motherboardFanHeaders = getIntOrNull("motherboard_fan_headers"),
         memoryType = getString("memory_type"),
         memoryModulesPerKit = getIntOrNull("memory_modules_per_kit"),
         memoryCapacityGbPerKit = getIntOrNull("memory_capacity_gb_per_kit"),
@@ -82,22 +84,29 @@ class CompatibilitySnapshotRepository(private val jdbc: JdbcTemplate) {
         motherboardUsbCHeaders = getIntOrNull("motherboard_usb_c_headers"),
         storageInterface = getString("storage_interface"),
         storageFormFactor = getString("storage_form_factor"),
+        fanHeaderRequirements = getIntOrNull("fan_header_requirements"),
         psuWattage = getIntOrNull("psu_wattage"),
         psuModularity = getString("psu_modularity"),
+        psuFormFactor = getString("psu_form_factor"),
+        psuPciePowerConnectors = getIntOrNull("psu_pcie_power_connectors"),
         gpuLengthMm = getIntOrNull("gpu_length_mm"),
         gpuPowerDrawWatts = getIntOrNull("gpu_power_draw_watts"),
+        gpuRequiredPciePowerConnectors = getIntOrNull("gpu_required_pcie_power_connectors"),
         caseMaxGpuLengthMm = getIntOrNull("case_max_gpu_length_mm"),
         caseSupportedMotherboardFormFactors = getString("case_supported_motherboard_form_factors"),
+        caseSupportedPsuFormFactors = getString("case_supported_psu_form_factors"),
         caseUsb3HeaderRequirements = getIntOrNull("case_usb3_header_requirements"),
         caseUsbCHeaderRequirements = getIntOrNull("case_usb_c_header_requirements"),
     )
 
+    /** Handles to Suggestion. */
     private fun ResultSet.toSuggestion() = CompatiblePartSuggestion(
         partId = getObject("part_id", UUID::class.java),
         category = getString("category"),
         name = getString("name"),
     )
 
+    /** Handles get Int Or Null. */
     private fun ResultSet.getIntOrNull(column: String): Int? = (getObject(column) as? Number)?.toInt()
 
     private companion object {
@@ -137,6 +146,7 @@ class CompatibilitySnapshotRepository(private val jdbc: JdbcTemplate) {
                     motherboard.form_factor AS motherboard_form_factor,
                     motherboard.memory_slots AS motherboard_memory_slots,
                     motherboard.max_memory AS motherboard_max_memory_gb,
+                    compatibility.motherboard_fan_headers,
                     compatibility.memory_type,
                     compatibility.memory_modules_per_kit,
                     compatibility.memory_capacity_gb_per_kit,
@@ -146,12 +156,17 @@ class CompatibilitySnapshotRepository(private val jdbc: JdbcTemplate) {
                     compatibility.motherboard_usb_c_headers,
                     drive.interface AS storage_interface,
                     drive.form_factor AS storage_form_factor,
+                    compatibility.fan_header_requirements,
                     psu.wattage AS psu_wattage,
                     psu.modular AS psu_modularity,
+                    compatibility.psu_form_factor,
+                    compatibility.psu_pcie_power_connectors,
                     gpu.length AS gpu_length_mm,
                     compatibility.gpu_power_draw_watts,
+                    compatibility.gpu_required_pcie_power_connectors,
                     compatibility.case_max_gpu_length_mm,
                     compatibility.case_supported_motherboard_form_factors,
+                    compatibility.case_supported_psu_form_factors,
                     compatibility.case_usb3_header_requirements,
                     compatibility.case_usb_c_header_requirements
                 FROM public.build_parts selection

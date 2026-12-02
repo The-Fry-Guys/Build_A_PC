@@ -4,6 +4,7 @@ import { type ComponentProps } from 'react';
 
 type Props = Omit<ComponentProps<typeof Link>, 'href'> & { href: Href & string };
 
+/** Handles External Link. */
 export function ExternalLink({ href, ...rest }: Props) {
   return (
     <Link

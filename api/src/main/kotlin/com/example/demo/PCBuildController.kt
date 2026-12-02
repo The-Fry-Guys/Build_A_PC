@@ -31,6 +31,7 @@ class PCBuildController(
 ) {
     @GetMapping
     @Transactional(readOnly = true)
+    /** Handles get My Builds. */
     fun getMyBuilds(
         authentication: Authentication,
         @RequestParam(defaultValue = "") q: String,
@@ -61,6 +62,7 @@ class PCBuildController(
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
+    /** Handles create Build. */
     fun createBuild(authentication: Authentication, @RequestBody request: CreateBuildRequest): BuildDetailResponse {
         val userId = authentication.userId()
         val parts = validatedParts(request)
@@ -72,12 +74,14 @@ class PCBuildController(
 
     @GetMapping("/{id}")
     @Transactional(readOnly = true)
+    /** Handles get Build. */
     fun getBuild(authentication: Authentication, @PathVariable id: UUID): BuildDetailResponse =
         ownedBuild(id, authentication.userId()).toBuildDetailResponse()
 
     /** Evaluates an owned build without changing its saved parts or draft state. */
     @GetMapping("/{id}/compatibility")
     @Transactional(readOnly = true)
+    /** Handles get Compatibility. */
     fun getCompatibility(authentication: Authentication, @PathVariable id: UUID): BuildCompatibilityResponse {
         ownedBuild(id, authentication.userId())
         return compatibilityService.evaluate(id)
@@ -85,6 +89,7 @@ class PCBuildController(
 
     @PutMapping("/{id}")
     @Transactional
+    /** Handles update Build. */
     fun updateBuild(
         authentication: Authentication,
         @PathVariable id: UUID,
@@ -112,6 +117,7 @@ class PCBuildController(
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
+    /** Handles delete Build. */
     fun deleteBuild(authentication: Authentication, @PathVariable id: UUID) {
         val build = ownedBuild(id, authentication.userId())
         buildRepository.delete(build)
@@ -155,6 +161,7 @@ class PCBuildController(
     }
 }
 
+/** Handles user Id. */
 private fun Authentication.userId(): UUID = try {
     UUID.fromString(name)
 } catch (_: IllegalArgumentException) {
@@ -195,6 +202,7 @@ data class BuildDetailResponse(
     val createdAt: Instant,
 )
 
+/** Handles to Build Detail Response. */
 private fun PCBuild.toBuildDetailResponse() = BuildDetailResponse(
     id = id,
     name = name,

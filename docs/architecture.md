@@ -47,12 +47,17 @@ roles. Android stores the token in SecureStore; web uses sessionStorage. Provide
 secrets stay on the API. Local development uses HTTP; production must use HTTPS.
 
 Build compatibility is evaluated in the API after the ownership check, using the
-saved build's catalog details. The client receives a tiered, read-only result rather
-than duplicating hardware rules locally: green means no applicable issue was found,
-yellow identifies non-blocking fit/front-I/O or missing-specification warnings, and
-red identifies parts that cannot function together. This keeps web and Android
-results identical and makes catalog-data gaps visible instead of treating them as a
-successful check.
+saved build's catalog details. Every applicable rule returns one of three outcomes:
+`COMPATIBLE`, confirmed `INCOMPATIBLE`, or `UNKNOWN` when required catalog values
+are absent. It also returns compared values, missing values, quantity-aware totals,
+and a `VERIFIED_CATALOG`, `INCOMPLETE_CATALOG`, `INFERRED`, or `ESTIMATED` basis.
+Green means every
+applicable check is compatible; yellow means an unknown result or incompatible
+recommendation; red means a confirmed hard conflict. PSU headroom is explicitly an
+estimate, while physical form-factor and PCIe connector checks are confirmed
+conflicts. PSU modularity remains a descriptive fact rather than a compatibility
+result. This keeps web and Android results identical and never treats catalog gaps
+or price data as compatibility evidence.
 
 See [OAuth sequence](auth-sequence.md), [data model](erd.md),
 [API contract](openapi.yaml), [security](security.md), and [decisions](adr/).

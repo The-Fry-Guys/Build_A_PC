@@ -23,6 +23,7 @@ import tools.jackson.databind.ObjectMapper
 class SecurityConfig {
     /** Builds stateless authentication and checks current database roles for privileged requests. */
     @Bean
+    /** Handles security Filter Chain. */
     fun securityFilterChain(
         http: HttpSecurity,
         objectMapper: ObjectMapper,
