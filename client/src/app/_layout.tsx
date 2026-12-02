@@ -17,10 +17,14 @@ export default function TabLayout() {
       <SessionProvider>
         <AdminQueryProvider>
           <GitHubProvider>
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="auth" />
-            </Stack>
+              <Stack screenOptions={{ headerShown: false }}>
+                  <Stack.Screen name="(tabs)" />
+                  <Stack.Screen name="auth" />
+                  <Stack.Screen
+                      name="community/[buildId]"
+                      options={{ headerShown: true, title: 'Build Reviews' }}
+                  />
+              </Stack>
           </GitHubProvider>
         </AdminQueryProvider>
       </SessionProvider>

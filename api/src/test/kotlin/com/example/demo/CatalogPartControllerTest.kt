@@ -35,6 +35,7 @@ class CatalogPartControllerTest @Autowired constructor(private val mvc: MockMvc)
     @MockitoBean
     private lateinit var repository: CatalogPartRepository
 
+    /** Verifies that providing a category query parameter returns matching catalog parts. */
     @Test
     fun `getParts filters by category when category param is provided`() {
         val cpuPart = CatalogPart(
@@ -58,6 +59,7 @@ class CatalogPartControllerTest @Autowired constructor(private val mvc: MockMvc)
             .andExpect(jsonPath("$.content[0].name").value("Test CPU"))
     }
 
+    /** Verifies that querying a category with no matching parts returns 200 OK with an empty content list. */
     @Test
     fun `getParts returns empty list when category has no matches`() {
         val emptyPage = PageImpl<CatalogPart>(emptyList())

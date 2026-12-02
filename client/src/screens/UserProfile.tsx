@@ -12,6 +12,7 @@ export default function UserProfile() {
     const [message, setMessage] = useState('');
     const [errorMsg, setErrorMsg] = useState('');
 
+    /** Verifies a stored JWT exists, then loads the signed-in user's profile from the API. */
     const loadUser = useCallback(async () => {
         try {
             const token = await tokenStore.get();
@@ -35,6 +36,7 @@ export default function UserProfile() {
         return () => clearTimeout(timer);
     }, [loadUser]);
 
+    /** Persists the updated display name and refreshes local user state. */
     const handleSave = async () => {
         if (!user) return;
         setIsSaving(true);
@@ -53,6 +55,7 @@ export default function UserProfile() {
         }
     };
 
+    /** Permanently deletes the account on the server and clears the local auth token. */
     const executeDelete = async () => {
         setIsDeleting(true);
         setErrorMsg('');
@@ -67,6 +70,7 @@ export default function UserProfile() {
         }
     };
 
+    /** Prompts for confirmation using window.confirm on web or native Alert on mobile. */
     const confirmDelete = () => {
         if (Platform.OS === 'web') {
             if (window.confirm("Are you sure? This will permanently delete your account and all PC builds. This cannot be undone.")) {

@@ -8,7 +8,7 @@ is not used and the file must not be replayed against the existing hosted schema
 
 ## Constraints, defaults, and nullable fields
 
-- All 30 tables are in `public`. Every primary key is non-null. The five core
+- All 31 tables are in `public`. Every primary key is non-null. The five core
   tables use UUID `id` keys defaulting to `gen_random_uuid()`; each category detail
   table uses `part_id` as both its primary key and a foreign key to `catalog_parts`.
 - `users`: `email` is non-null and unique; `display_name` is nullable; `role` is
@@ -27,9 +27,12 @@ is not used and the file must not be replayed against the existing hosted schema
   use `numeric(10,3)`; other detail-table numeric fields have no declared precision.
 - `provider` and `role` are plain text without declared value checks. Application
   values such as `GITHUB`/`GOOGLE` and `USER`/`ADMIN` are not database-enforced enums.
-- Row-level security is enabled on all 30 tables; the dump defines no policies.
+- Row-level security is enabled on all 31 tables; the dump defines no policies.
   Table owners normally bypass RLS. A restricted API database role needs an
   appropriate access policy; RLS does not replace API authorization checks.
+- `build_reviews`: `build_id`, `user_id`, `rating`, `comment`, and `created_at`
+   are non-null; `rating` must be an integer between `1` and `10` inclusive;
+  `created_at` defaults to `now()`.
 
 ### Foreign-key deletion behavior
 
@@ -41,9 +44,12 @@ is not used and the file must not be replayed against the existing hosted schema
   `motherboard_details`, `power_supply_details`, and `video_card_details` rows.
 - All remaining foreign keys use the default `NO ACTION`. In particular, build
   selections and the other category detail rows can block catalog-part deletion.
+- Deleting a user cascades to their identities, PC builds, and `build_reviews`;
+  deleting a build cascades to its selected `build_parts` and `build_reviews`.
 
 There are explicit indexes on `build_parts.build_id`,
-`build_parts.catalog_part_id`, `catalog_parts.category`, and `pc_builds.user_id`,
+`build_parts.catalog_part_id`, `build_reviews.build_id`,
+`build_reviews.user_id`, `catalog_parts.category`, and `pc_builds.user_id`,
 in addition to indexes backing primary keys and unique constraints.
 
 `catalog_parts.category` is restricted to these exact values:
@@ -116,6 +122,15 @@ erDiagram
         uuid build_id FK
         uuid catalog_part_id FK
         integer quantity
+    }
+
+    BUILD_REVIEWS {
+      uuid id PK
+      uuid build_id FK
+      uuid user_id FK
+      integer rating
+      text comment
+      timestamptz created_at
     }
 
     CPU_DETAILS {
@@ -334,9 +349,11 @@ erDiagram
         text color
     }
 
-    USERS ||--o{ IDENTITIES : has
+  USERS ||--o{ IDENTITIES : has
     USERS ||--o{ PC_BUILDS : owns
+    USERS ||--o{ BUILD_REVIEWS : writes
     PC_BUILDS ||--o{ BUILD_PARTS : contains
+    PC_BUILDS ||--o{ BUILD_REVIEWS : receives
     CATALOG_PARTS ||--o{ BUILD_PARTS : selected_as
 
     CATALOG_PARTS ||--o| CPU_DETAILS : has

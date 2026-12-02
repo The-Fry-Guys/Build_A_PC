@@ -436,6 +436,28 @@ CREATE TABLE public.wireless_network_card_details (
     color text
 );
 
+--
+-- Name: build_reviews; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.build_reviews (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    build_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    rating integer NOT NULL,
+    comment text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT build_reviews_rating_check CHECK (((rating >= 1) AND (rating <= 10)))
+);
+
+ALTER TABLE ONLY public.build_reviews
+    ADD CONSTRAINT build_reviews_pkey PRIMARY KEY (id);
+
+CREATE INDEX build_reviews_build_id_idx ON public.build_reviews USING btree (build_id);
+
+CREATE INDEX build_reviews_user_id_idx ON public.build_reviews USING btree (user_id);
+
+ALTER TABLE public.build_reviews ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: build_parts build_parts_build_id_catalog_part_id_key; Type: CONSTRAINT; Schema: public; Owner: -
@@ -1145,3 +1167,8 @@ ALTER TABLE public.wireless_network_card_details ENABLE ROW LEVEL SECURITY;
 -- PostgreSQL database dump complete
 --
 
+ALTER TABLE ONLY public.build_reviews
+    ADD CONSTRAINT build_reviews_build_id_fkey FOREIGN KEY (build_id) REFERENCES public.pc_builds(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.build_reviews
+    ADD CONSTRAINT build_reviews_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;

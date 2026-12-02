@@ -11,7 +11,8 @@ import java.util.UUID
 class AccountService(
     private val users: UserRepository,
     private val identities: IdentityRepository,
-    private val pcBuildRepository: PCBuildRepository
+    private val pcBuildRepository: PCBuildRepository,
+    private val buildReviewRepository: BuildReviewRepository,
 ) {
     /** Applies the required identity and email rules in one database transaction. */
     @Transactional
@@ -79,6 +80,7 @@ class AccountService(
     fun deleteAccount(userId: UUID) {
         val userIdentities = identities.findAllByUserId(userId)
         identities.deleteAll(userIdentities)
+        buildReviewRepository.deleteByUserId(userId)
         pcBuildRepository.deleteByUserId(userId)
         users.deleteById(userId)
     }
