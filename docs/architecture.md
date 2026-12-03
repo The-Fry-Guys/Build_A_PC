@@ -65,5 +65,13 @@ PSU modularity remains a descriptive fact rather than a compatibility result. Th
 keeps web and Android results identical and never treats catalog gaps or price data
 as compatibility evidence.
 
+The compatibility endpoint depends on the one-time V4 schema migration and on
+source-checked values in the catalog. Migration success alone does not mean the
+catalog is ready; checks with missing data generally produce `UNKNOWN`, with known
+checker gaps listed in the data requirements. The endpoint is implemented, but
+compatibility results are not yet displayed in the client. See the
+[database requirements](compatibility-data-requirements.md) and
+[catalog audit](compatibility-audit/README.md) for readiness and known gaps.
+
 See [OAuth sequence](auth-sequence.md), [data model](erd.md),
 [API contract](openapi.yaml), [security](security.md), and [decisions](adr/).

@@ -6,9 +6,12 @@ earlier context-only export. This is a description of that snapshot, not a live
 database inspection. The SQL file initializes fresh local/test databases; Flyway
 is not used and the file must not be replayed against the existing hosted schema.
 `V4__native_compatibility_schema.sql` is the one-time migration for the hosted
-schema before deploying native-detail compatibility checking. It is independent of
-the earlier `V2`/`V3` legacy-extension migrations; the API no longer reads
-`part_compatibility_details`.
+schema before deploying native-detail compatibility checking. Apply it to the
+existing Supabase schema before deploying the API; Spring does not run it. It is
+independent of the earlier `V2`/`V3` legacy-extension migrations; the API no longer
+reads `part_compatibility_details`. See the
+[compatibility data requirements](compatibility-data-requirements.md) for the full
+field inventory, population guidance, and known gaps.
 
 ## Constraints, defaults, and nullable fields
 
@@ -41,15 +44,26 @@ the earlier `V2`/`V3` legacy-extension migrations; the API no longer reads
 
 - Populate `m2_supported_sizes` with four-digit values such as `2280` and
   `m2_supported_interfaces` with `NVMe` and/or `SATA`.
-- Populate GPU `power_connectors` using `8-pin`, `12VHPWR`, or `12V-2x6`; repeated
-  entries represent repeated connectors. An empty array means no external GPU
-  power connector is required; null means unknown.
+- Populate GPU `power_connectors` using `6-pin`, `8-pin`, `12VHPWR`, or `12V-2x6`;
+  repeated entries represent repeated connectors. An empty array means no external
+  GPU power connector is required; null means unknown. The current evaluator does
+  not yet support 6-pin GPU/PSU matching, so records with that requirement cannot
+  receive a verified connector result.
 - `front_usb2_ports` and `front_usb3_type_a_ports` are compared using two ports
   per motherboard header, while Type-C uses one port per header. The API labels
   those results `INFERRED` because connector implementations can differ.
 - `case_fan_header_count` and `case_fan_details.header_count` are required to
   evaluate the fan-header recommendation. They are additions beyond the original
   proposed SQL migration.
+- `cpu_cooler_details.cooler_type` must identify an air or liquid cooler for the
+  corresponding height or radiator-size fit check to apply. Missing or unrecognized
+  type is incomplete data, not evidence of fit.
+- `power_supply_details.eps_8_pin_count` records CPU power connectors, but the
+  current checker does not compare CPU EPS requirements to this value.
+- `catalog_parts.specification_source_url` and `specification_verified_at` provide
+  row-level specification provenance only; they do not identify the source or
+  verification date of each individual field. There is no `catalog_part_provenance`
+  table in the current schema.
 - Every non-key column in the category detail tables is nullable.
   `memory_details.price_per_gb` and `internal_hard_drive_details.price_per_gb`
   use `numeric(10,3)`; other detail-table numeric fields have no declared precision.

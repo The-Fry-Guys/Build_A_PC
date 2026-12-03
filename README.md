@@ -2,6 +2,18 @@
 
 Project 3 for CST438 Software Engineering
 
+> **Compatibility catalog status:** the compatibility CSVs are structurally
+> aligned with V4, but their data is incomplete. In the reviewed archive, 1,985
+> of 4,973 motherboards have memory/M.2 specifications, 644 of 2,744 case fans
+> lack header counts, and 80 of 368 liquid coolers lack radiator sizes. The
+> current checker also cannot verify legacy 6-pin GPU power or CPU EPS connector
+> needs, and has known missing-data handling gaps. Stage and merge the CSVs by
+> `part_id`; do not import blanks over existing values. The file
+> `catalog_part_provenance.csv` maps to columns on `catalog_parts`; it is not a
+> table in this schema. See
+> [compatibility data requirements](docs/compatibility-data-requirements.md) and
+> the [psql import script](compatibility_csv_import.sql).
+
 ## Project documentation
 
 [Architecture](docs/architecture.md) · [Decisions](docs/adr/) ·
@@ -208,9 +220,12 @@ Copy the host and username from the Supabase dashboard's Connect > Session poole
 dialog; see the [Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres).
 An `ENOIDENTIFIER` / `no tenant identifier provided` response means the pooler could
 not identify the target project; check the supplied shared-pooler username first.
-Hibernate does not create or alter the
-remote schema. The existing `catalog_parts` table must have `id`, `category`, `name`,
-`price`, and `created_at` columns as described in `docs/erd.md`.
+Hibernate does not create or alter the remote schema. The existing schema must
+match [`docs/erd.md`](docs/erd.md). In particular, apply
+`api/src/main/resources/db/migration/V4__native_compatibility_schema.sql` once to
+an existing Supabase database before deploying the compatibility endpoint; the
+application does not run this migration automatically. V4 adds nullable native
+compatibility fields and catalog provenance without deleting existing rows.
 
 The catalog and admin user directory accept `q`, `page`, and `size`:
 
@@ -236,6 +251,12 @@ Builds store an optional budget and selected parts; updates and deletion require
 Administrators can update or delete users at `/api/v1/admin/users/{id}` and update or
 delete catalog parts at `/api/v1/parts/{id}`. Part deletion is rejected while a saved
 build references that part. Saved and unsaved compatibility checks use the same rules.
+The authenticated `GET /api/v1/builds/{id}/compatibility` evaluates a saved build
+using native category-detail data without changing it. Results distinguish confirmed
+conflicts from unknowns when specifications are missing. The client also presents
+compatibility results for saved and unsaved builds. See
+[`docs/compatibility-data-requirements.md`](docs/compatibility-data-requirements.md)
+for required database fields and known schema gaps.
 
 `PATCH /api/v1/me` updates only the signed-in user's display name with
 `{"displayName":"Austin"}`. Profile editing uses PATCH; the existing PUT route is
