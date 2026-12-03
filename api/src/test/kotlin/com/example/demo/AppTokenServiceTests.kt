@@ -32,6 +32,7 @@ class AppTokenServiceTests {
 
     @ParameterizedTest
     @EnumSource(UserRole::class)
+    /** Verifies issued token contains user claims and default lifetime. */
     fun `issued token contains user claims and default lifetime`(role: UserRole) {
         val user = User(
             email = "user@example.com",
@@ -54,6 +55,7 @@ class AppTokenServiceTests {
     }
 
     @Test
+    /** Verifies token lifetime follows configuration. */
     fun `token lifetime follows configuration`() {
         val shortLifetime = AppJwtProperties(
             issuer = properties.issuer,
@@ -78,6 +80,7 @@ class AppTokenServiceTests {
     }
 
     @Test
+    /** Verifies tokens signed with another key are rejected. */
     fun `tokens signed with another key are rejected`() {
         val otherProperties = AppJwtProperties(
             issuer = properties.issuer,
@@ -94,6 +97,7 @@ class AppTokenServiceTests {
     }
 
     @Test
+    /** Verifies tokens with the wrong issuer are rejected. */
     fun `tokens with the wrong issuer are rejected`() {
         val token = signedToken(issuer = "https://another-api.test")
 
@@ -101,6 +105,7 @@ class AppTokenServiceTests {
     }
 
     @Test
+    /** Verifies expired tokens are rejected. */
     fun `expired tokens are rejected`() {
         // Exceed Spring's default 60-second clock-skew allowance.
         val token = signedToken(expiresAt = Instant.now().minusSeconds(120))
@@ -109,12 +114,14 @@ class AppTokenServiceTests {
     }
 
     @Test
+    /** Verifies users without an assigned ID cannot receive tokens. */
     fun `users without an assigned ID cannot receive tokens`() {
         assertThrows<IllegalStateException> {
             service.issueFor(User(email = "user@example.com"))
         }
     }
 
+    /** Verifies signed Token. */
     private fun signedToken(
         signingEncoder: JwtEncoder = encoder,
         issuer: String = properties.issuer,

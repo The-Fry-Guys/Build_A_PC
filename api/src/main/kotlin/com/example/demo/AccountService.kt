@@ -16,6 +16,7 @@ class AccountService(
 ) {
     /** Applies the required identity and email rules in one database transaction. */
     @Transactional
+    /** Handles find Or Create. */
     fun findOrCreate(identity: ProviderIdentity): User {
         // A known provider account already identifies its application user.
         val existingIdentity = identities.findByProviderAndProviderUserId(
@@ -67,6 +68,7 @@ class AccountService(
 
     /* Updates the user's personal information */
     @Transactional
+    /** Handles update Profile. */
     fun updateProfile(userId: UUID, request: ProfileUpdateRequest): User {
         val user = users.findById(userId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "USER NOT FOUND") }
@@ -77,6 +79,7 @@ class AccountService(
 
     /* Deletes the user's account and purges all associated data. */
     @Transactional
+    /** Handles delete Account. */
     fun deleteAccount(userId: UUID) {
         val userIdentities = identities.findAllByUserId(userId)
         identities.deleteAll(userIdentities)

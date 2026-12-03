@@ -17,6 +17,7 @@ private const val READ_TIMEOUT_SECONDS = 10L
 class GitHubOAuthConfiguration {
     /** Uses finite timeouts and does not follow redirects with credentials. */
     @Bean
+    /** Handles github Rest Client. */
     fun githubRestClient(builder: RestClient.Builder): RestClient {
         val transport = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(CONNECT_TIMEOUT_SECONDS))

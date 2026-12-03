@@ -8,6 +8,7 @@ import { ThemedText } from './themed-text';
 
 const discovery = { authorizationEndpoint: 'https://github.com/login/oauth/authorize' };
 
+/** Handles Attempt. */
 function Attempt({ onFinish, onError }: { onFinish: () => void; onError: (message: string) => void }) {
   const { login } = useSession();
   const [busy, setBusy] = useState(false);
@@ -40,6 +41,7 @@ function Attempt({ onFinish, onError }: { onFinish: () => void; onError: (messag
   </View>;
 }
 
+/** Handles Git Hub Login. */
 export default function GitHubLogin() {
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');

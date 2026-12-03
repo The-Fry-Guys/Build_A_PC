@@ -35,6 +35,7 @@ class AdminDirectoryIntegrationTests {
 
     /** Seeds only the disposable database, including literal search punctuation and nullable fields. */
     @BeforeEach
+    /** Verifies seed. */
     fun seed() {
         jdbc.execute("TRUNCATE public.users, public.catalog_parts CASCADE")
         admin = users.saveAndFlush(User(email = "admin@example.test", role = UserRole.ADMIN))
@@ -49,6 +50,7 @@ class AdminDirectoryIntegrationTests {
 
     /** Private lists require a valid token and a current administrator account. */
     @Test
+    /** Verifies admin authorization and safe profile fields. */
     fun `admin authorization and safe profile fields`() {
         given().port(port).get("/api/v1/admin/users").then().statusCode(401)
         given().port(port).auth().oauth2("not-a-token").get("/api/v1/admin/users").then().statusCode(401)
@@ -61,6 +63,7 @@ class AdminDirectoryIntegrationTests {
 
     /** Search counts span the whole database rather than filtering a page in memory. */
     @Test
+    /** Verifies users search across pages and retain totals. */
     fun `users search across pages and retain totals`() {
         val first = given().port(port).auth().oauth2(token).queryParam("q", " DIRECTORY ").queryParam("size", 1)
             .get("/api/v1/admin/users").then().statusCode(200).body("totalElements", equalTo(2))
@@ -76,6 +79,7 @@ class AdminDirectoryIntegrationTests {
 
     /** Percent, underscore, case, UUIDs, and null prices follow the documented search contract. */
     @Test
+    /** Verifies literal search and public catalog behavior. */
     fun `literal search and public catalog behavior`() {
         given().port(port).auth().oauth2(token).queryParam("q", "100%_")
             .get("/api/v1/admin/users").then().statusCode(200).body("totalElements", equalTo(1))
@@ -91,6 +95,7 @@ class AdminDirectoryIntegrationTests {
 
     /** Demotion must reject the exact token that worked before the database change. */
     @Test
+    /** Verifies revoked admin JWT immediately receives forbidden. */
     fun `revoked admin JWT immediately receives forbidden`() {
         given().port(port).auth().oauth2(token).get("/api/v1/admin/users").then().statusCode(200)
         jdbc.update("UPDATE public.users SET role = 'USER' WHERE id = ?", admin.id)
@@ -100,6 +105,7 @@ class AdminDirectoryIntegrationTests {
 
     /** Both list routes enforce the same bounded pagination and sanitized error contract. */
     @Test
+    /** Verifies invalid pagination returns problem details. */
     fun `invalid pagination returns problem details`() {
         for (route in listOf("parts", "admin/users")) {
             for (query in listOf("page=-1", "size=101", "page=abc", "page=2147483647&size=100")) {
@@ -111,6 +117,7 @@ class AdminDirectoryIntegrationTests {
 
     /** User updates expose only approved fields, validate input, and protect the active admin. */
     @Test
+    /** Verifies admin can edit and delete users without editing roles or deleting self. */
     fun `admin can edit and delete users without editing roles or deleting self`() {
         given().port(port).auth().oauth2(token).contentType(ContentType.JSON)
             .body("""{"email":"updated@example.test","displayName":"Updated Member","role":"ADMIN"}""")
@@ -140,6 +147,7 @@ class AdminDirectoryIntegrationTests {
 
     /** User mutation routes keep database-backed admin authorization and missing-ID semantics. */
     @Test
+    /** Verifies user mutations require an administrator. */
     fun `user mutations require an administrator`() {
         val body = """{"email":"member@example.test","displayName":"Member"}"""
         given().port(port).contentType(ContentType.JSON).body(body)
@@ -152,6 +160,7 @@ class AdminDirectoryIntegrationTests {
 
     /** Catalog mutations validate payloads and refuse deletion while saved builds reference a part. */
     @Test
+    /** Verifies admin can create edit and safely delete catalog parts. */
     fun `admin can create edit and safely delete catalog parts`() {
         val payload = """{"category":"cpu","name":"New CPU","price":99.95}"""
         given().port(port).contentType(ContentType.JSON).body(payload).post("/api/v1/parts")
@@ -196,6 +205,7 @@ class AdminDirectoryIntegrationTests {
 
     /** A normal application context must never contain the test token controller. */
     @Test
+    /** Verifies test token hook is absent outside e2e. */
     fun `test token hook is absent outside e2e`() {
         assertFalse(context.containsBean("e2eAuthController"))
         given().port(port).post("/api/v1/test/token?email=e2e-admin@example.test").then().statusCode(404)

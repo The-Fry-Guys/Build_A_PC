@@ -6,7 +6,8 @@ info:
     Implemented operations include GET /, GET /actuator/health, POST /auth/github,
     GET /me, GET /parts, GET /parts/price-range, GET /parts/{id}, POST /parts, PUT and DELETE
     /parts/{id}, GET /admin/users, PUT and DELETE /admin/users/{id},
-    GET /builds, POST /builds, GET /builds/{id}, PUT /builds/{id}, and DELETE /builds/{id}.
+    GET /builds, POST /builds, GET /builds/{id}, PUT /builds/{id}, DELETE /builds/{id}, and
+    GET /builds/{id}/compatibility.
     Catalog, user, and build lists support search or pagination as documented.
     Other operations marked planned describe the planned API contract.
     Versioned API responses use application/json and errors use application/problem+json.
@@ -446,13 +447,119 @@ components:
 
     BuildCompatibility:
       type: object
+      required: [status, summary, compatible, checks, facts]
       properties:
+        status:
+          type: string
+          enum: [GREEN, YELLOW, RED]
+          description: Green means every applicable check is compatible; yellow has an unknown result or incompatible recommendation; red has an incompatible hard conflict.
+        summary:
+          type: string
+          enum: [No issues, Warning, Error]
         compatible:
           type: boolean
-        issues:
+          description: False only when a confirmed hard conflict prevents the selected parts from functioning together.
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompatibilityCheck'
+        facts:
+          type: array
+          description: Informational selected-part properties, such as power-supply modularity.
+          items:
+            $ref: '#/components/schemas/CompatibilityFact'
+
+    CompatibilityCheck:
+      type: object
+      required: [outcome, impact, basis, code, message, part_ids, compared_specifications, missing_specifications, suggested_parts]
+      properties:
+        outcome:
+          type: string
+          enum: [COMPATIBLE, INCOMPATIBLE, UNKNOWN]
+          description: Unknown is neither a pass nor a confirmed failure; required catalog data is absent.
+        impact:
+          type: string
+          enum: [HARD_CONFLICT, RECOMMENDATION]
+          description: Hard conflicts block assembly or operation. Recommendations include non-blocking limitations and estimates.
+        basis:
+          type: string
+          enum: [VERIFIED_CATALOG, UNVERIFIED_CATALOG, INCOMPLETE_CATALOG, INFERRED, ESTIMATED]
+          description: Source quality for this result. Unverified catalog means fields exist but lack a verification timestamp; incomplete catalog marks a result blocked by missing fields; inferred includes standard front-USB header-to-port capacity. Price is never used as compatibility evidence.
+        code:
+          type: string
+          description: Stable machine-readable compatibility rule identifier.
+        message:
+          type: string
+          description: User-actionable explanation of the comparison, conflict, or unavailable data.
+        part_ids:
           type: array
           items:
             type: string
+            format: uuid
+        compared_specifications:
+          type: array
+          description: Catalog values compared by this check, including quantity-aware totals.
+          items:
+            $ref: '#/components/schemas/CompatibilitySpecification'
+        missing_specifications:
+          type: array
+          description: Required catalog values that prevent a confirmed result.
+          items:
+            $ref: '#/components/schemas/MissingCompatibilitySpecification'
+        suggested_parts:
+          type: array
+          description: Alternatives only for confirmed hard conflicts.
+          items:
+            $ref: '#/components/schemas/CompatiblePartSuggestion'
+
+    CompatibilitySpecification:
+      type: object
+      required: [part_id, specification, value]
+      properties:
+        part_id:
+          type: string
+          format: uuid
+        specification:
+          type: string
+        value:
+          type: string
+
+    MissingCompatibilitySpecification:
+      type: object
+      required: [part_id, specification]
+      properties:
+        part_id:
+          type: string
+          format: uuid
+        specification:
+          type: string
+
+    CompatiblePartSuggestion:
+      type: object
+      required: [part_id, category, name, satisfies_requirement]
+      properties:
+        part_id:
+          type: string
+          format: uuid
+        category:
+          type: string
+        name:
+          type: string
+        satisfies_requirement:
+          type: string
+          description: The confirmed conflicting requirement this alternative satisfies.
+
+    CompatibilityFact:
+      type: object
+      required: [part_id, label, value]
+      properties:
+        part_id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        value:
+          type: string
 
     ProblemDetail:
       type: object
@@ -1240,9 +1347,18 @@ paths:
 
   /builds/{id}/compatibility:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [ Builds ]
-      summary: Planned - Evaluate build compatibility
+      summary: Evaluate build compatibility
+      description: >-
+        Evaluates an owned saved build without changing it. Each applicable check reports a
+        compatible, incompatible, or unknown outcome; compared and missing catalog specifications;
+        and whether its result is verified, inferred, or estimated. Red indicates a confirmed hard
+        conflict. Yellow indicates an unknown result or an incompatible recommendation, including
+        the CPU/GPU-only PSU headroom estimate and inferred front-USB header capacity. Checks
+        sockets, RAM type/speed/capacity, storage slots and M.2 support, cooler/case fit,
+        front USB, fan headers, PSU form factor, and typed GPU power connectors. Suggestions
+        are returned only for confirmed hard conflicts.
       security:
         - bearerAuth: [ ]
       parameters:

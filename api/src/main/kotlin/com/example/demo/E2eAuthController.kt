@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException
 class E2eAuthController(private val users: UserRepository, private val tokens: AppTokenService) {
     /** Looks up a seeded test identity without accepting a caller-selected role or creating accounts. */
     @PostMapping("/token")
+    /** Handles token. */
     fun token(@RequestParam email: String): ResponseEntity<GitHubLoginResponse> {
         if (email !in setOf("e2e-admin@example.test", "e2e-user@example.test")) {
             throw ResponseStatusException(HttpStatus.NOT_FOUND)

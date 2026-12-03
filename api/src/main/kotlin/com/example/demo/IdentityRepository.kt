@@ -8,6 +8,7 @@ import java.util.UUID
 interface IdentityRepository : JpaRepository<Identity, UUID> {
     /** Finds a provider account and loads its associated user. */
     @EntityGraph(attributePaths = ["user"])
+    /** Handles find By Provider And Provider User Id. */
     fun findByProviderAndProviderUserId(
         provider: AuthProvider,
         providerUserId: String,

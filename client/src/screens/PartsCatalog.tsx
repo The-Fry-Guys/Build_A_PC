@@ -83,6 +83,7 @@ export default function PartsCatalog() {
         setAddedPartId(catalogPart.part_id);
     };
 
+    /** Handles render Part Card. */
     const renderPartCard = ({ item }: { item: CatalogPart }) => (
         <View style={styles.card}>
             <View style={styles.cardHeader}>

@@ -74,6 +74,7 @@ class JwtSecurityTests {
     )
 
     @Test
+    /** Verifies me without a token returns unauthorized. */
     fun `me without a token returns unauthorized`() {
         mvc.get("/api/v1/me").andExpect {
             status { isUnauthorized() }
@@ -87,6 +88,7 @@ class JwtSecurityTests {
     }
 
     @Test
+    /** Verifies valid app token returns the current database profile. */
     fun `valid app token returns the current database profile`() {
         `when`(users.findById(userId)).thenReturn(Optional.of(user))
 
@@ -106,6 +108,7 @@ class JwtSecurityTests {
 
     @ParameterizedTest
     @ValueSource(strings = ["malformed", "expired", "wrong-key", "wrong-issuer"])
+    /** Verifies invalid tokens are rejected before database access. */
     fun `invalid tokens are rejected before database access`(kind: String) {
         val token = when (kind) {
             "malformed" -> "not-a-jwt"
@@ -138,6 +141,7 @@ class JwtSecurityTests {
     }
 
     @Test
+    /** Verifies valid token for a missing account returns unauthorized. */
     fun `valid token for a missing account returns unauthorized`() {
         `when`(users.findById(userId)).thenReturn(Optional.empty())
 
@@ -153,6 +157,7 @@ class JwtSecurityTests {
     }
 
     @Test
+    /** Verifies regular user is forbidden from admin routes. */
     fun `regular user is forbidden from admin routes`() {
         `when`(users.findById(userId)).thenReturn(Optional.of(user))
         mvc.get("/api/v1/admin/users") {
@@ -166,6 +171,7 @@ class JwtSecurityTests {
     }
 
     @Test
+    /** Verifies admin role passes authorization for the admin namespace. */
     fun `admin role passes authorization for the admin namespace`() {
         `when`(users.findById(userId)).thenReturn(
             Optional.of(User(email = "admin@example.test", role = UserRole.ADMIN, id = userId)),
@@ -180,6 +186,7 @@ class JwtSecurityTests {
 
     /** Public catalog reads remain accessible without an app token. */
     @Test
+    /** Verifies catalog remains public. */
     fun `catalog remains public`() {
         `when`(catalog.findMostUsed(any(Pageable::class.java) ?: Pageable.unpaged()))
             .thenReturn(Page.empty<CatalogPart>())
@@ -187,6 +194,7 @@ class JwtSecurityTests {
         mvc.get("/api/v1/parts").andExpect { status { isOk() } }
     }
 
+    /** Verifies signed Token. */
     private fun signedToken(
         issuer: String = "https://buildapc.test",
         expiresAt: Instant = Instant.now().plusSeconds(3600),

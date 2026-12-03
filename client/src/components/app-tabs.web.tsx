@@ -16,6 +16,7 @@ import { useSession } from '@/auth/session-provider';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
+/** Handles App Tabs. */
 export default function AppTabs() {
   const { user } = useSession();
   return (
@@ -68,6 +69,7 @@ export function TabButton({ children, isFocused, hidden, ...props }: TabButtonPr
   );
 }
 
+/** Handles Custom Tab List. */
 export function CustomTabList(props: TabListProps) {
   return (
     <View {...props} style={styles.tabListContainer}>

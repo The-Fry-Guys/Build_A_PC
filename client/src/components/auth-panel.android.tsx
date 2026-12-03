@@ -5,6 +5,7 @@ import GitHubLogin from './github-login.android';
 import GoogleLogin from './google-login.android';
 import { ThemedText } from './themed-text';
 
+/** Handles Auth Panel. */
 export default function AuthPanel() {
   const { user, loading, error, retry, logout } = useSession();
   const { pending } = useAndroidGitHub();

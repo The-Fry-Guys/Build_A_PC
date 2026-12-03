@@ -16,6 +16,7 @@ class DemoApplicationTests @Autowired constructor(private val context: Applicati
 
 	/** Verifies that Spring can create the application context. */
 	@Test
+	/** Verifies context Loads. */
 	fun contextLoads() {
 		assertTrue(context.containsBean("securityFilterChain"))
 	}

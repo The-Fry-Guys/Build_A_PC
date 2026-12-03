@@ -13,6 +13,7 @@ beforeEach(() => {
 });
 afterEach(() => { jest.restoreAllMocks(); });
 
+/** Verifies run. */
 function run() {
   expect(() => jest.isolateModules(() => require('../../../scripts/android-emulator-apk')))
     .toThrow('script exit');

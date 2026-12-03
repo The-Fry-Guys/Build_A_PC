@@ -11,6 +11,7 @@ jest.mock('../tokenStore', () => ({ tokenStore: { get: jest.fn(), set: jest.fn()
 
 const user: AppUser = { id: 'user-1', email: 'user@example.test', display_name: 'User', role: 'USER', created_at: '2026-11-10T00:00:00Z' };
 
+/** Verifies Session Label. */
 function SessionLabel() {
   const { loading, user } = useSession();
   return createElement('p', null, loading ? 'Loading session' : user ? user.email : 'Sign in');

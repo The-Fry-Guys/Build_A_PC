@@ -23,6 +23,7 @@ private const val MINIMUM_JWT_KEY_BYTES = 32
 class AppJwtConfiguration {
     /** Requires a configured Base64 secret containing at least 32 random bytes. */
     @Bean
+    /** Handles app Jwt Key. */
     fun appJwtKey(properties: AppJwtProperties): SecretKey {
         val bytes = try {
             Base64.getDecoder().decode(properties.secretBase64)
@@ -39,11 +40,13 @@ class AppJwtConfiguration {
 
     /** Signs JWTs using our server-held key. */
     @Bean
+    /** Handles app Jwt Encoder. */
     fun appJwtEncoder(appJwtKey: SecretKey): JwtEncoder =
         NimbusJwtEncoder(ImmutableSecret<SecurityContext>(appJwtKey))
 
     /** Verifies signatures, issuer, and token timestamps. */
     @Bean
+    /** Handles app Jwt Decoder. */
     fun appJwtDecoder(
         appJwtKey: SecretKey,
         properties: AppJwtProperties,

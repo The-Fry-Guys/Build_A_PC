@@ -33,6 +33,7 @@ class DatabaseAdminAuthorizationTests {
 
     /** Demotion must apply to an already-authenticated token on its next request. */
     @Test
+    /** Verifies revocation immediately overrides an admin JWT. */
     fun `revocation immediately overrides an admin JWT`() {
         val account = User(email = "admin@example.test", role = UserRole.ADMIN, id = id)
         `when`(users.findById(id)).thenReturn(Optional.of(account))
@@ -44,6 +45,7 @@ class DatabaseAdminAuthorizationTests {
 
     /** Deleted accounts cannot retain permission through signed role claims. */
     @Test
+    /** Verifies missing accounts are denied. */
     fun `missing accounts are denied`() {
         `when`(users.findById(id)).thenReturn(Optional.empty())
         assertFalse(gate.authorize(Supplier { principal() }, context).isGranted)
@@ -51,6 +53,7 @@ class DatabaseAdminAuthorizationTests {
 
     /** Non-JWT callers and malformed subjects never reach the repository. */
     @Test
+    /** Verifies anonymous and malformed subjects are rejected. */
     fun `anonymous and malformed subjects are rejected`() {
         val anonymous = AnonymousAuthenticationToken(
             "fixture", "anonymous", listOf(SimpleGrantedAuthority("ROLE_ANONYMOUS")),
@@ -62,6 +65,7 @@ class DatabaseAdminAuthorizationTests {
 
     /** Unavailable permission data must never allow a privileged operation. */
     @Test
+    /** Verifies database failure denies access. */
     fun `database failure denies access`() {
         `when`(users.findById(id)).thenThrow(DataAccessResourceFailureException("private details"))
         assertFalse(gate.authorize(Supplier { principal() }, context).isGranted)

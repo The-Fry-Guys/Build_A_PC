@@ -31,11 +31,13 @@ import kotlin.test.assertTrue
 class SupabaseConnectionTests @Autowired constructor(
     private val jdbcTemplate: JdbcTemplate,
     private val repository: CatalogPartRepository,
+    private val compatibilitySnapshots: CompatibilitySnapshotRepository,
     private val mvc: MockMvc,
     private val objectMapper: ObjectMapper,
 ) {
     /** Verifies the Supabase host, PostgreSQL driver, connection validity, and a SQL query. */
     @Test
+    /** Verifies datasource connects to Supabase Postgre SQL and executes a query. */
     fun `datasource connects to Supabase PostgreSQL and executes a query`() {
         // Reuse the transaction's connection instead of borrowing a second pool slot.
         jdbcTemplate.execute(ConnectionCallback { connection ->
@@ -51,6 +53,7 @@ class SupabaseConnectionTests @Autowired constructor(
 
     /** Verifies that the remote catalog schema supports a bounded JPA query without writes. */
     @Test
+    /** Verifies catalog schema supports the actual repository query. */
     fun `catalog schema supports the actual repository query`() {
         // Works with an empty catalog and checks mapped columns without changing remote data.
         val page = repository.findAll(PageRequest.of(0, 1))
@@ -60,6 +63,7 @@ class SupabaseConnectionTests @Autowired constructor(
 
     /** Verifies that the HTTP catalog route returns the same records queried from Supabase. */
     @Test
+    /** Verifies parts endpoint returns the live Supabase page. */
     fun `parts endpoint returns the live Supabase page`() {
         val expected = repository.findMostUsed(PageRequest.of(0, 10))
         val response = mvc.get("/api/v1/parts?page=0&size=10")
@@ -87,5 +91,71 @@ class SupabaseConnectionTests @Autowired constructor(
                 assertEquals(0, expectedPrice.compareTo(actualPart["price"].decimalValue()))
             }
         }
+    }
+
+    /** Verifies the compatibility import populated the expected fields in the demo catalog. */
+    @Test
+    fun `compatibility CSV field coverage matches the imported demo catalog`() {
+        val coverage = jdbcTemplate.queryForList(
+            """
+                SELECT 'CPU' AS dataset, count(*) AS total,
+                       count(*) FILTER (WHERE socket IS NOT NULL AND power_draw_w IS NOT NULL) AS populated
+                FROM public.cpu_details
+                UNION ALL
+                SELECT 'Memory', count(*),
+                       count(*) FILTER (WHERE memory_type IS NOT NULL AND rated_speed_mt_s IS NOT NULL
+                                        AND module_count IS NOT NULL AND module_capacity_gb IS NOT NULL)
+                FROM public.memory_details
+                UNION ALL
+                SELECT 'Motherboard memory/M.2 specs', count(*),
+                       count(*) FILTER (WHERE memory_type IS NOT NULL AND min_memory_speed_mt_s IS NOT NULL
+                                        AND max_memory_speed_mt_s IS NOT NULL AND m2_supported_sizes IS NOT NULL
+                                        AND m2_supported_interfaces IS NOT NULL)
+                FROM public.motherboard_details
+                UNION ALL
+                SELECT 'Case fan header counts', count(*),
+                       count(*) FILTER (WHERE header_count IS NOT NULL)
+                FROM public.case_fan_details
+                UNION ALL
+                SELECT 'Cooler type/socket data', count(*),
+                       count(*) FILTER (WHERE cooler_type IS NOT NULL AND supported_sockets IS NOT NULL)
+                FROM public.cpu_cooler_details
+                UNION ALL
+                SELECT 'Case motherboard form factors', count(*),
+                       count(*) FILTER (WHERE supported_motherboard_form_factors IS NOT NULL)
+                FROM public.case_details
+                UNION ALL
+                SELECT 'GPU connector data', count(*),
+                       count(*) FILTER (WHERE power_connectors IS NOT NULL)
+                FROM public.video_card_details
+                UNION ALL
+                SELECT 'Specification provenance', count(*),
+                       count(*) FILTER (WHERE specification_source_url IS NOT NULL
+                                        AND specification_verified_at IS NOT NULL)
+                FROM public.catalog_parts
+            """.trimIndent(),
+        ).associate { row ->
+            val dataset = row["dataset"] as String
+            dataset to ((row["total"] as Number).toLong() to (row["populated"] as Number).toLong())
+        }
+
+        val expected = mapOf(
+            "CPU" to (1_413L to 1_413L),
+            "Memory" to (13_553L to 13_553L),
+            "Motherboard memory/M.2 specs" to (4_973L to 1_985L),
+            "Case fan header counts" to (2_744L to 2_100L),
+            "Cooler type/socket data" to (2_851L to 2_851L),
+            "Case motherboard form factors" to (6_626L to 5_863L),
+            "GPU connector data" to (6_636L to 6_636L),
+            "Specification provenance" to (66_778L to 25_937L),
+        )
+        assertEquals(expected, coverage)
+    }
+
+    /** Verifies the compatibility projection query is valid for the migrated Supabase schema. */
+    @Test
+    fun `compatibility snapshot query reads the migrated schema`() {
+        // A nonexistent build keeps this probe read-only while PostgreSQL validates the full query.
+        assertTrue(compatibilitySnapshots.findForBuild(java.util.UUID.randomUUID()).isEmpty())
     }
 }

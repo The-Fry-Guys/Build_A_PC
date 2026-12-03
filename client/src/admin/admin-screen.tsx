@@ -86,15 +86,19 @@ function AdminDirectory({ kind, currentUserId }: { kind: DirectoryKind; currentU
   const saving = mutations.userUpdate.isPending || mutations.partCreate.isPending || mutations.partUpdate.isPending;
   const deleting = mutations.userDelete.isPending || mutations.partDelete.isPending;
   const mutationError = mutations.userUpdate.error ?? mutations.partCreate.error ?? mutations.partUpdate.error ?? mutations.userDelete.error ?? mutations.partDelete.error;
+  /** Handles clear Form. */
   const clearForm = () => { setEditing(null); setCreating(false); setFormError(''); };
+  /** Handles start Edit. */
   const startEdit = (record: DirectoryRecord) => {
     setEditing(record); setCreating(false); setFormError('');
     if ('email' in record) { setEmail(record.email); setDisplayName(record.display_name ?? ''); }
     else { setPartName(record.name); setCategory(record.category); setPrice(record.price === null ? '' : String(record.price)); }
   };
+  /** Handles confirm Delete. */
   const confirmDelete = (record: DirectoryRecord) => {
     const isUser = 'email' in record;
     const label = isUser ? record.email : record.name;
+    /** Handles remove. */
     const remove = () => { void (isUser ? mutations.userDelete.mutateAsync(record.id) : mutations.partDelete.mutateAsync(record.part_id)).catch(() => undefined); };
     const details = isUser
       ? `This also removes ${label}'s saved builds and linked sign-in identities. This cannot be undone.`
@@ -107,6 +111,7 @@ function AdminDirectory({ kind, currentUserId }: { kind: DirectoryKind; currentU
       { text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: remove },
     ]);
   };
+  /** Handles submit. */
   const submit = async () => {
     setFormError('');
     try {

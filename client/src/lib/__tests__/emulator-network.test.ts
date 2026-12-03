@@ -15,6 +15,7 @@ jest.mock('expo/config-plugins', () => ({
 
 let project: string;
 const originalFlag = process.env.APP_ANDROID_EMULATOR_HTTP;
+/** Verifies resource Path. */
 const resourcePath = () => path.join(project, 'app/src/main/res/xml/buildapc_emulator_network.xml');
 
 beforeEach(async () => { project = await mkdtemp(path.join(tmpdir(), 'buildapc-network-')); });
@@ -24,6 +25,7 @@ afterEach(async () => {
   else process.env.APP_ANDROID_EMULATOR_HTTP = originalFlag;
 });
 
+/** Verifies manifest. */
 function manifest(attributes: Record<string, string> = {}) {
   return { modResults: { manifest: { application: [{ $: { 'android:name': '.MainApplication', ...attributes } as Record<string, string> }] } } };
 }
