@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /** Runs admin acceptance and OAuth popup checks without contacting providers. */
 export default defineConfig({
-  testDir: './e2e',
+  testDir: './src/test/e2e',
   fullyParallel: false,
   timeout: 120_000,
   expect: { timeout: 10_000 },

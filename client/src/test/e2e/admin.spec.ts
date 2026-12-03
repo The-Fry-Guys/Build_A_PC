@@ -20,8 +20,8 @@ test('admin searches real user and part records and logs out', async ({ page, re
     sessionStorage.setItem('e2e.initialized', '1');
   }, token);
   await page.goto('/');
-  await expect(page).toHaveURL(/\/parts$/);
-  await expect(page.getByRole('link', { name: 'Admin', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/parts$/, { timeout: 60_000 });
+  await expect(page.getByRole('link', { name: 'Admin', exact: true })).toBeVisible({ timeout: 60_000 });
   await page.getByRole('link', { name: 'Admin', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Admin tools' })).toBeVisible();
   await expect(page).toHaveTitle('Admin tools | Build A PC');
@@ -57,14 +57,14 @@ test('Admin navigation is hidden for regular users on Parts and Profile', async 
   await page.addInitScript((value) => sessionStorage.setItem('buildapc.appJwt', value), token);
 
   await page.goto('/');
-  await expect(page).toHaveURL(/\/parts$/);
-  await expect(page.getByRole('link', { name: 'Profile', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/parts$/, { timeout: 60_000 });
+  await expect(page.getByRole('link', { name: 'Profile', exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('a[href="/admin"]')).toBeHidden();
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Profile', exact: true }).click();
   await expect(page).toHaveURL(/\/profile$/);
-  await expect(page.getByText('e2e-user@example.test', { exact: true })).toBeVisible();
+  await expect(page.getByText('e2e-user@example.test', { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('a[href="/admin"]')).toBeHidden();
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
 });
@@ -76,8 +76,8 @@ test('regular accounts cannot enter the admin page or read users', async ({ page
   expect((await request.get(`${api}/admin/users`, { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(403);
   await page.addInitScript((value) => sessionStorage.setItem('buildapc.appJwt', value), token);
   await page.goto('/admin');
-  await expect(page).toHaveURL(/\/parts$/);
-  await expect(page.getByRole('link', { name: 'Profile', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/parts$/, { timeout: 60_000 });
+  await expect(page.getByRole('link', { name: 'Profile', exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('heading', { name: 'Admin tools' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
 });

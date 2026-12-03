@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.verifyNoInteractions
+import org.yaml.snakeyaml.Yaml
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
@@ -237,7 +238,28 @@ class ApiHttpIntegrationTests {
             .then().statusCode(200).extract().asString()
         assertTrue(contract.startsWith("openapi: 3.0.3"))
         assertTrue(contract.contains("  /auth/github:"))
-        assertTrue(contract.contains("x-implementation-status: planned"))
+        val documented: JsonNode = json.valueToTree(Yaml().load<Map<String, Any>>(contract))
+        val paths = documented.path("paths")
+        assertFalse(paths.has("/users/me"))
+        val profile = paths.path("/me")
+        assertEquals("implemented", profile.path("put").path("x-implementation-status").stringValue())
+        assertEquals("implemented", profile.path("delete").path("x-implementation-status").stringValue())
+        assertEquals("implemented", profile.path("patch").path("x-implementation-status").stringValue())
+        assertEquals("#/components/schemas/ProfileUpdateRequest", profile.path("patch").path("requestBody")
+            .path("content").path("application/json").path("schema").path("\$ref").stringValue())
+        val buildPatch = paths.path("/builds/{id}").path("patch")
+        assertEquals("implemented", buildPatch.path("x-implementation-status").stringValue())
+        assertEquals("#/components/schemas/BuildBudgetPatchRequest", buildPatch.path("requestBody")
+            .path("content").path("application/json").path("schema").path("\$ref").stringValue())
+        val updateSchema = profile.path("put").path("requestBody").path("content")
+            .path("application/json").path("schema").path("\$ref").stringValue()
+        assertEquals("#/components/schemas/ProfileUpdateRequest", updateSchema)
+        val update = documented.path("components").path("schemas").path("ProfileUpdateRequest")
+        assertTrue(update.path("required").any { it.stringValue() == "displayName" })
+        assertEquals("string", update.path("properties").path("displayName").path("type").stringValue())
+        assertEquals("#/components/schemas/User", profile.path("put").path("responses")
+            .path("200").path("content").path("application/json").path("schema").path("\$ref").stringValue())
+        assertTrue(profile.path("delete").path("responses").has("204"))
 
         val html = request().accept("text/html").get("/swagger-ui/index.html")
             .then().statusCode(200).extract().asString()
@@ -257,6 +279,11 @@ class ApiHttpIntegrationTests {
         val document = parse(generated)
         assertTrue(document.path("paths").has("/api/v1/auth/github"))
         assertTrue(document.path("paths").has("/api/v1/me"))
+        val profile = document.path("paths").path("/api/v1/me")
+        assertTrue(profile.has("put"))
+        assertTrue(profile.has("delete"))
+        assertTrue(profile.has("patch"))
+        assertTrue(document.path("paths").path("/api/v1/builds/{id}").has("patch"))
         assertTrue(document.path("paths").has("/api/v1/auth/google"))
         val bearerScheme = document.path("components").path("securitySchemes").path("bearerAuth").path("scheme")
         assertEquals("bearer", bearerScheme.stringValue())

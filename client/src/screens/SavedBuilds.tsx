@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import { useBuild } from '@/hooks/useBuild';
+import { useSession } from '@/auth/session-provider';
 import { getSavedBuild, getSavedBuilds } from '@/lib/api';
 
 const PAGE_SIZE = 20;
@@ -12,6 +13,7 @@ const PAGE_SIZE = 20;
 export default function SavedBuilds() {
     const router = useRouter();
     const queryClient = useQueryClient();
+    const { user } = useSession();
     const { loadBuild } = useBuild();
     const [searchInput, setSearchInput] = useState('');
     const [search, setSearch] = useState('');
@@ -36,7 +38,7 @@ export default function SavedBuilds() {
         setEditError('');
         try {
             const detail = await queryClient.fetchQuery({
-                queryKey: ['saved-build', id],
+                queryKey: ['saved-build', user?.id, id],
                 queryFn: () => getSavedBuild(id),
             });
             loadBuild(detail.id, detail.name, detail.budget, detail.parts.map((part) => ({

@@ -1,4 +1,4 @@
-import { ApiError, exchangeGitHubCode, exchangeGoogleCode, exchangeGoogleIdToken, getMe, previewCompatibility } from '../api';
+import { ApiError, exchangeGitHubCode, exchangeGoogleCode, exchangeGoogleIdToken, getMe, previewCompatibility, updateProfile, updateSavedBuild, updateSavedBuildBudget, type SavedBuildDetail, type SavedBuildInput } from '../api';
 import { tokenStore } from '../tokenStore';
 
 jest.mock('../tokenStore', () => ({
@@ -236,4 +236,67 @@ test('preview sends draft quantities and an abort signal with the app JWT', asyn
   expect(options.signal).toBe(controller.signal);
   expect(JSON.parse(options.body as string)).toEqual({ parts });
   expect(new Headers(options.headers).get('Authorization')).toBe('Bearer fixture-token');
+});
+
+test('profile editing uses authenticated PATCH with only the display name', async () => {
+  jest.mocked(tokenStore.get).mockResolvedValue('app-token');
+  fetchMock.mockResolvedValue(response(200, user));
+  await expect(updateProfile('Austin')).resolves.toEqual(user);
+  const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe('http://localhost:8080/api/v1/me');
+  expect(options.method).toBe('PATCH');
+  expect(JSON.parse(options.body as string)).toEqual({ displayName: 'Austin' });
+  expect(new Headers(options.headers).get('Authorization')).toBe('Bearer app-token');
+});
+
+const saved: SavedBuildDetail = {
+  id: 'build-id', name: 'My PC', budget: 100, createdAt: '2026-01-01T00:00:00Z',
+  parts: [
+    { part_id: 'cpu', category: 'cpu', name: 'CPU', price: 20, quantity: 1, created_at: '2026-01-01T00:00:00Z' },
+    { part_id: 'ram', category: 'memory', name: 'RAM', price: 10, quantity: 2, created_at: '2026-01-01T00:00:00Z' },
+  ],
+};
+const budgetChange: SavedBuildInput = {
+  name: saved.name, budget: 500,
+  parts: [{ partId: 'ram', quantity: 2 }, { partId: 'cpu', quantity: 1 }],
+};
+
+test.each([500, null])('budget-only saves PATCH just the budget (%s), independent of part order', async budget => {
+  jest.mocked(tokenStore.get).mockResolvedValue('app-token');
+  fetchMock.mockResolvedValue(response(200, { ...saved, budget }));
+  await updateSavedBuild(saved.id, { ...budgetChange, budget }, saved);
+  const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe('http://localhost:8080/api/v1/builds/build-id');
+  expect(options.method).toBe('PATCH');
+  expect(JSON.parse(options.body as string)).toEqual({ budget });
+  expect(new Headers(options.headers).get('Authorization')).toBe('Bearer app-token');
+});
+
+test.each([
+  { ...budgetChange, name: 'New name' },
+  { ...budgetChange, parts: [{ partId: 'cpu', quantity: 1 }] },
+  { ...budgetChange, parts: [{ partId: 'cpu', quantity: 1 }, { partId: 'ram', quantity: 3 }] },
+  { ...budgetChange, parts: [{ partId: 'cpu', quantity: 1 }, { partId: 'cpu', quantity: 1 }] },
+])('name or part changes use full PUT so edits are not lost: %j', async input => {
+  jest.mocked(tokenStore.get).mockResolvedValue('app-token');
+  fetchMock.mockResolvedValue(response(200, saved));
+  await updateSavedBuild(saved.id, input, saved);
+  const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(options.method).toBe('PUT');
+  expect(JSON.parse(options.body as string)).toEqual(input);
+});
+
+test.each([undefined, { ...saved, id: 'another-build' }])('without a matching baseline the complete build is saved', async previous => {
+  jest.mocked(tokenStore.get).mockResolvedValue('app-token');
+  fetchMock.mockResolvedValue(response(200, saved));
+  await updateSavedBuild(saved.id, budgetChange, previous);
+  const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(options.method).toBe('PUT');
+  expect(JSON.parse(options.body as string)).toEqual(budgetChange);
+});
+
+test('budget PATCH preserves ownership errors for the caller', async () => {
+  jest.mocked(tokenStore.get).mockResolvedValue('app-token');
+  fetchMock.mockResolvedValue(response(403, { detail: 'You do not own this build.' }));
+  await expect(updateSavedBuildBudget(saved.id, 500)).rejects.toMatchObject({ status: 403, message: 'You do not own this build.' });
 });

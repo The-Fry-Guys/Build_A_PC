@@ -225,15 +225,25 @@ These directory pages contain `content`, `page`, `size`, `totalElements`, and `t
 Page indexes start at 0; page size defaults to 10 and must be between 1 and 100.
 Catalog results sort by ID. An empty or out-of-range page returns empty content;
 invalid paging parameters return 400 Problem Details. See `docs/openapi.yaml` for
-the API contract and the compatibility endpoint still marked as planned.
+the implemented API contract, including compatibility checks.
 
 The authenticated build controller exposes `GET /api/v1/builds`, `POST /api/v1/builds`,
-`GET /api/v1/builds/{id}`, `PUT /api/v1/builds/{id}`, and `DELETE /api/v1/builds/{id}`.
+`GET /api/v1/builds/{id}`, `PUT /api/v1/builds/{id}`, `PATCH /api/v1/builds/{id}`,
+and `DELETE /api/v1/builds/{id}`.
 Build listing is paginated and returns the signed-in user's saved builds, newest first.
 Builds store an optional budget and selected parts; updates and deletion require ownership.
 Administrators can update or delete users at `/api/v1/admin/users/{id}` and update or
 delete catalog parts at `/api/v1/parts/{id}`. Part deletion is rejected while a saved
-build references that part. Compatibility scoring remains planned.
+build references that part. Saved and unsaved compatibility checks use the same rules.
+
+`PATCH /api/v1/me` updates only the signed-in user's display name with
+`{"displayName":"Austin"}`. Profile editing uses PATCH; the existing PUT route is
+also supported for older clients. `PATCH /api/v1/builds/{id}` accepts
+`{"budget":500}` to change only an owned build's budget, or `{"budget":null}` to
+clear it. Empty patches are rejected. Names, parts, and quantities are preserved.
+The client uses this PATCH when finalizing a budget-only edit to a loaded saved
+build; other build edits still use PUT, and new builds use POST. Budget edits
+remain drafts until Finalize Build or Save Build is submitted. No database migration is needed.
 
 ### CI and test coverage
 
@@ -249,6 +259,30 @@ From `client/`, reproduce the Expo CI steps with `npx tsc --noEmit`,
 `npm test -- --runInBand --coverage --forceExit`,
 `npx expo export --platform android --output-dir dist/android`, and
 `npx expo export --platform web --output-dir dist/web`.
+
+The JaCoCo HTML report shows overall API coverage, while the 70% API build
+gate applies to the service and authorization classes selected in
+`api/build.gradle`. Client coverage and its 70% thresholds apply to the files
+listed in `client/jest.config.cjs`, not every client screen.
+
+### Browser acceptance tests
+
+The browser suite uses a disposable local database and test-only accounts, not
+the hosted database or real OAuth sign-in. From the repository root, with Docker
+running and ports 8080 and 8081 free:
+
+```bash
+docker compose --env-file /dev/null -f compose.e2e.yml -p buildapc-e2e up --build -d
+cd client
+npx playwright install chromium
+npm run test:e2e -- --workers=1
+cd ..
+docker compose --env-file /dev/null -f compose.e2e.yml -p buildapc-e2e down
+```
+
+The tests cover guest browsing, OAuth popup setup, admin access, and a signed-in
+user saving and reopening a budgeted build. The test API issues fixture tokens;
+real GitHub and Google sign-in still require the manual configuration below.
 
 ### API tests
 
@@ -387,6 +421,6 @@ schema migration is required for previewing. An API error is shown with Retry; i
 is never presented as compatibility success. Checks cover selected parts only,
 so a green result does not mean the PC is complete or every catalog fact is verified.
 
-The real-browser regression test in `client/e2e/compatibility.spec.ts` uses only the
+The real-browser regression test in `client/src/test/e2e/compatibility.spec.ts` uses only the
 isolated Compose database and fixture users. It adds three M.2 drives to a two-slot
 motherboard, checks the conflict, reduces the quantity, and scans both screens with axe.

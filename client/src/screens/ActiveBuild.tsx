@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useRouter, type Href } from 'expo-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import { useBuild } from '@/hooks/useBuild';
-import { createSavedBuild, updateSavedBuild } from '@/lib/api';
+import { useSession } from '@/auth/session-provider';
+import { createSavedBuild, getSavedBuild, updateSavedBuild } from '@/lib/api';
 import BuildCompatibilityPanel from '@/components/build-compatibility';
 import { useBuildCompatibility } from '@/hooks/use-build-compatibility';
 import { supportsMultiple } from '@/hooks/build-context';
@@ -14,6 +15,7 @@ import type { Part } from '@/types/build';
 export default function ActiveBuild() {
     const router = useRouter();
     const queryClient = useQueryClient();
+    const { user } = useSession();
     const { buildId, budget, selectedParts, buildName, setBudget, setBuildId, setBuildName, removePart, setQuantity, getTotalPrice } = useBuild();
     const compatibility = useBuildCompatibility();
     const affected = new Set(compatibility.data?.checks.filter(check => check.outcome !== 'COMPATIBLE').flatMap(check => check.part_ids) ?? []);
@@ -25,6 +27,12 @@ export default function ActiveBuild() {
     const [saveError, setSaveError] = useState('');
     const total = getTotalPrice();
     const budgetColor = budget === null ? '#536174' : total > budget ? '#b42318' : budget - total <= 100 ? '#9a6700' : '#188038';
+    // Keep a subscribed baseline while editing; inactive queries are collected immediately.
+    const savedBuild = useQuery({
+        queryKey: ['saved-build', user?.id, buildId],
+        queryFn: () => getSavedBuild(buildId!),
+        enabled: user !== null && buildId !== null,
+    });
     const saveBuild = useMutation({
         mutationFn: (name: string) => {
             const input = {
@@ -32,7 +40,9 @@ export default function ActiveBuild() {
                 budget,
                 parts: selectedParts.map((part) => ({ partId: part.part_id, quantity: part.quantity ?? 1 })),
             };
-            return buildId ? updateSavedBuild(buildId, input) : createSavedBuild(input);
+            return buildId
+                ? updateSavedBuild(buildId, input, savedBuild.data)
+                : createSavedBuild(input);
         },
         onSuccess: (saved) => {
             setBuildId(saved.id);
@@ -40,7 +50,7 @@ export default function ActiveBuild() {
             setFinalizeOpen(false);
             setSaveError('');
             void queryClient.invalidateQueries({ queryKey: ['saved-builds'] });
-            void queryClient.invalidateQueries({ queryKey: ['saved-build', saved.id] });
+            void queryClient.invalidateQueries({ queryKey: ['saved-build', user?.id, saved.id] });
             router.push('/builds' as Href);
         },
         onError: (error) => setSaveError(error instanceof Error ? error.message : 'Could not save this build.'),

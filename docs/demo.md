@@ -33,6 +33,6 @@ not replace it; build persistence/compatibility work remains with that feature.
 | Secret leak | Walk through [rotation](runbook.md#rotate-a-secret) without displaying credentials. |
 | Database outage | On the isolated stack only, stop `db`, show health/error behavior, restart `db`, and retry. Never interrupt shared Supabase. |
 
-Evidence: [automated checks](admin-tools.md), [popup/PKCE test](../client/e2e/auth.spec.ts),
+Evidence: [automated checks](admin-tools.md), [popup/PKCE test](../client/src/test/e2e/auth.spec.ts),
 [architecture](architecture.md), and [security](security.md). The popup test does
 not complete provider login; demonstrate real sign-in manually.
