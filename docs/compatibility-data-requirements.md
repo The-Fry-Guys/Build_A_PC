@@ -2,8 +2,9 @@
 
 The API evaluates saved builds using native category-detail tables. It needs the
 V4 schema migration and trustworthy catalog specifications to return useful
-results. A missing value is `UNKNOWN`; it is never treated as zero or as proof of
-compatibility. Price is not compatibility evidence.
+results. The intended behavior for missing specifications is `UNKNOWN`, never an
+assumed zero or proof of compatibility; current exceptions are listed below.
+Price is not compatibility evidence.
 
 ## 1. Schema setup
 
@@ -79,7 +80,36 @@ own detail row keyed by `part_id` and that numeric capacities use consistent uni
 - Estimated/list prices and PSU modularity are informational only. Do not use them
   to declare a build compatible or incompatible.
 
-## 5. Known schema/checker gaps
+## 5. Importing the compatibility CSV archive
+
+The archive's `catalog_part_provenance.csv` is a CSV filename, not a table in this
+schema. Its `part_id` identifies the `catalog_parts` row; its other columns map to
+`catalog_parts.price_is_estimate`, `price_source_url`, `price_checked_at`,
+`specification_source_url`, and `specification_verified_at`. Do not create a
+permanent `catalog_part_provenance` table just to load this file. Load it into a
+temporary/staging table, then update `catalog_parts` by `id = part_id`.
+
+The repository's [`compatibility_csv_import.sql`](../compatibility_csv_import.sql)
+does this staging and update through psql `\copy` commands. Extract all nine CSVs
+into `/home/kyle/Downloads/compatibility_import_csvs` or edit its `\cd` line;
+run it with psql connected to Supabase. It is not executable in Supabase's SQL
+Editor because `\copy` is a psql client command.
+
+Treat empty CSV cells as “no update,” not as a request to clear database values.
+This archive has blank price-provenance fields throughout, so importing those as
+NULL would erase any existing price metadata. Update only target fields whose
+staged values are non-empty; preserve current values for blank cells. Keep the
+detail CSVs similarly scoped to their named detail tables and match each row by
+`part_id`; do not replace whole tables or touch `users`, `pc_builds`, or
+`build_parts`.
+
+The reviewed archive has 66,778 provenance rows, but only 25,937 include a
+specification source and verification date. Among its detail rows, 1,985 of 4,973
+motherboards include memory/M.2 support data, 644 of 2,744 case fans lack header
+counts, 80 of 368 liquid coolers lack radiator sizes, and 763 of 6,626 cases lack
+supported motherboard form factors. Missing values leave those checks incomplete.
+
+## 6. Known schema/checker gaps
 
 These facts are not fully checkable with the current schema and evaluator:
 
@@ -107,7 +137,7 @@ records verified corrections, not a completed review of the entire catalog. Its
 current review covers 21,119 of 42,234 detail rows, and unreviewed or missing facts
 must remain unknown until verified.
 
-## 6. Before release
+## 7. Before release
 
 1. Apply V4 once to the target database and confirm the API database role can read
    the added columns under the existing access policies.

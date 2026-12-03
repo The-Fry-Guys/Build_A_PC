@@ -2,6 +2,18 @@
 
 Project 3 for CST438 Software Engineering
 
+> **Compatibility catalog status:** the compatibility CSVs are structurally
+> aligned with V4, but their data is incomplete. In the reviewed archive, 1,985
+> of 4,973 motherboards have memory/M.2 specifications, 644 of 2,744 case fans
+> lack header counts, and 80 of 368 liquid coolers lack radiator sizes. The
+> current checker also cannot verify legacy 6-pin GPU power or CPU EPS connector
+> needs, and has known missing-data handling gaps. Stage and merge the CSVs by
+> `part_id`; do not import blanks over existing values. The file
+> `catalog_part_provenance.csv` maps to columns on `catalog_parts`; it is not a
+> table in this schema. See
+> [compatibility data requirements](docs/compatibility-data-requirements.md) and
+> the [psql import script](compatibility_csv_import.sql).
+
 ## Project documentation
 
 [Architecture](docs/architecture.md) · [Decisions](docs/adr/) ·
