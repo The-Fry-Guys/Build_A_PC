@@ -491,9 +491,8 @@ class CompatibilityEvaluator {
     /** Normalizes a declared M.2 interface to a catalog-comparable token. */
     private fun String?.m2Interface(): String? = when (val value = normalized()) {
         null -> null
-        "NVME", "PCIE", "PCI-E", "M.2 NVME", "M.2 PCIE" -> "NVME"
         "SATA", "M.2 SATA" -> "SATA"
-        else -> value
+        else -> if (Regex("^(?:M\\.2\\s+)?(?:NVME|PCI-?E)(?:\\s+\\d+(?:\\.\\d+)?)?(?:\\s+X\\d+)?$").matches(value)) "NVME" else value
     }
     /** Parses connector labels into their standardized GPU/PSU connector counts. */
     private fun String?.connectorCounts(): Map<ConnectorType, Int>? {

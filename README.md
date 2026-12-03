@@ -62,6 +62,45 @@ volume. Compose uses the hosted Render URL by default, overriding
 `EXPO_PUBLIC_API_URL` from `client/.env`. Use the root Compose file for both
 commands so Compose reuses the same project and ports.
 
+### Local compatibility testing with an exported catalog
+
+With Docker running, Python 3 installed, and the normal root/client environment
+files configured, run from the repository root:
+
+```bash
+python3 scripts/local-compatibility.py --start
+```
+
+The command reads `.temp/supabase-export/catalog-data.sql` and the nine CSVs in
+`.temp/compatibility_import_csvs(3)/`. Use `--dump /path/to/catalog-data.sql` and
+`--csv-dir /path/to/csv-directory` for other locations, or `--validate-only` to
+check the files without starting Docker. Exported data stays Git-ignored.
+
+The importer validates IDs and categories, loads catalog/detail records, and
+overlays the compatibility CSVs in one transaction. Re-running updates matching
+parts without duplicating them and preserves local users and builds. Provenance
+CSV fields map to `catalog_parts`; blank specifications remain unknown. The
+current local schema must contain the imported columns; older database volumes
+may need the local compatibility schema migration before importing.
+
+`--start` also builds and starts the local API and web client, explicitly selecting
+the Compose database and `http://localhost:8080/api/v1` for this run. It does not
+change hosted Supabase data or the normal hosted-API default. Open
+<http://localhost:8081> and sign in again if an existing browser session belongs
+to the hosted database.
+
+For a manual check, add **Asus PRIME B550M-A** and **HP EX900** to My Build. The
+imported board has two M.2 slots: quantities 1 and 2 should have no storage
+conflict, quantity 3 should show an M.2 capacity conflict, and decreasing back to
+2 should clear it. **AMD Ryzen 5 5600** matches that board's imported AM4 socket;
+**Intel Core i3-12100** should produce a socket conflict. Results follow the
+imported specifications; loading them does not independently verify their
+accuracy. Missing data produces warnings.
+
+Stop with `docker compose --profile local down` (without `--volumes`) to keep the
+catalog and saved builds. Run the setup command again to restart. Importer
+validation tests: `python3 -B -m unittest discover -s scripts/tests -v`.
+
 ## Deploy the API on Render
 
 The root [`render.yaml`](render.yaml) defines the API Docker service and health

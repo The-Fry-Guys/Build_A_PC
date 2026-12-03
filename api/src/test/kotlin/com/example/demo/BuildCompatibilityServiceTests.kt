@@ -128,6 +128,23 @@ class BuildCompatibilityServiceTests {
         assertEquals("Fully modular", result.facts.single().value)
     }
 
+    /** Uses the full interface labels present in catalog exports rather than synthetic NVMe-only labels. */
+    @Test
+    fun `catalog PCIe generation and lane labels match NVMe motherboard support`() {
+        val motherboard = part("motherboard", "Board", motherboardM2Slots = 2, motherboardM2SupportedSizes = "2280", motherboardM2SupportedInterfaces = "NVMe,SATA")
+        for (label in listOf("M.2 PCIe 3.0 X4", "M.2 PCIe 4.0 X4", "M.2 PCIe 5.0 X4", "PCI-E 3.0 X2", "M.2 NVMe", "NVMe")) {
+            val drive = part("internal-hard-drive", "SSD", quantity = 2, storageInterface = label, storageFormFactor = "M.2-2280")
+            val result = evaluate(listOf(motherboard, drive))
+            assertEquals(CompatibilityStatus.GREEN, result.status, label)
+            assertEquals(CompatibilityCheckOutcome.COMPATIBLE, result.checks.single { it.code == "M2_INTERFACE" }.outcome, label)
+            val overCapacity = evaluate(listOf(motherboard, drive.copy(quantity = 3)))
+            assertEquals(CompatibilityStatus.RED, overCapacity.status, label)
+            assertTrue(overCapacity.checks.any { it.code == "M2_SLOTS_EXCEEDED" }, label)
+        }
+        val unsupported = part("internal-hard-drive", "Unknown SSD", storageInterface = "M.2 proprietary", storageFormFactor = "M.2-2280")
+        assertTrue(evaluate(listOf(motherboard, unsupported)).checks.any { it.code == "M2_INTERFACE_MISMATCH" })
+    }
+
     /** Verifies M.2 physical/interface conflicts and cooler clearance are confirmed hard failures. */
     @Test
     fun `M2 and CPU cooler conflicts are hard compatibility failures`() {
