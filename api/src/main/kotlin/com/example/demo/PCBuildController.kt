@@ -29,6 +29,11 @@ class PCBuildController(
     private val partRepository: CatalogPartRepository,
     private val compatibilityService: BuildCompatibilityService,
 ) {
+    /** Previews rules against the current unsaved selection without writing build data. */
+    @PostMapping("/compatibility/preview", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun previewCompatibility(@RequestBody request: CompatibilityPreviewRequest): BuildCompatibilityResponse =
+        compatibilityService.preview(request.parts)
+
     @GetMapping
     @Transactional(readOnly = true)
     /** Handles get My Builds. */
@@ -227,3 +232,6 @@ data class BuildPartResponse(
     @get:JsonProperty("created_at") val createdAt: Instant,
     val quantity: Int,
 )
+
+/** Current catalog selections to evaluate, independent of saved build identity. */
+data class CompatibilityPreviewRequest(val parts: List<BuildPartWriteRequest>)

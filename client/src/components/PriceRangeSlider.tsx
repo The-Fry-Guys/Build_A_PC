@@ -66,6 +66,10 @@ export default function PriceRangeSlider({ domainMin, domainMax, selectedMin, se
             accessibilityRole="adjustable"
             accessibilityLabel={`Price range from $${range.min.toFixed(2)} to $${range.max.toFixed(2)}; drag either handle`}
             accessibilityValue={{ min: domainMin, max: domainMax, now: range.min }}
+            aria-valuemin={domainMin}
+            aria-valuemax={domainMax}
+            aria-valuenow={range[activeHandle]}
+            aria-valuetext={`Minimum $${range.min.toFixed(2)}, maximum $${range.max.toFixed(2)}`}
         >
             <View style={styles.track} />
             <View style={[styles.selectedTrack, { top: maxPosition, height: Math.max(0, minPosition - maxPosition) }]} />

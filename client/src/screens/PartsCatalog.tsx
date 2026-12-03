@@ -5,6 +5,7 @@ import { getCatalogParts, getCatalogPriceRange, type CatalogPart } from '@/lib/a
 import { useBuild } from '@/hooks/useBuild';
 import { useSession } from '@/auth/session-provider';
 import type { Part } from '@/types/build';
+import BuildCompatibilityPanel from '@/components/build-compatibility';
 import PriceRangeSlider from '@/components/PriceRangeSlider';
 
 const PAGE_SIZE = 20;
@@ -115,6 +116,7 @@ export default function PartsCatalog() {
     return (
         <View style={styles.container}>
             <Text style={styles.title}>PC Parts Catalog</Text>
+            {user && <BuildCompatibilityPanel compact />}
             <TextInput
                 accessibilityLabel="Search parts"
                 placeholder="Search parts"

@@ -464,3 +464,31 @@ export function deleteBuildReview(
       true,
   );
 }
+/** Server-evaluated evidence for one selection rule. */
+export interface CompatibilityCheck {
+  outcome: 'COMPATIBLE' | 'INCOMPATIBLE' | 'UNKNOWN';
+  impact: 'HARD_CONFLICT' | 'RECOMMENDATION';
+  basis: string;
+  code: string;
+  message: string;
+  part_ids: string[];
+  compared_specifications: { part_id: string; specification: string; value: string }[];
+  missing_specifications: { part_id: string; specification: string }[];
+  suggested_parts: { part_id: string; name: string; category: string; satisfies_requirement: string }[];
+}
+
+/** Existing compatibility contract shared by saved builds and draft previews. */
+export interface BuildCompatibility {
+  status: 'GREEN' | 'YELLOW' | 'RED';
+  summary: string;
+  compatible: boolean;
+  checks: CompatibilityCheck[];
+  facts: { part_id: string; label: string; value: string }[];
+}
+
+/** Evaluates current parts without persisting the draft. */
+export function previewCompatibility(parts: { partId: string; quantity: number }[], signal?: AbortSignal): Promise<BuildCompatibility> {
+  return request('/builds/compatibility/preview', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parts }), signal,
+  }, true);
+}

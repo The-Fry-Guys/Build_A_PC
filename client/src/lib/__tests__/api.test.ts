@@ -1,4 +1,4 @@
-import { ApiError, exchangeGitHubCode, exchangeGoogleCode, exchangeGoogleIdToken, getMe } from '../api';
+import { ApiError, exchangeGitHubCode, exchangeGoogleCode, exchangeGoogleIdToken, getMe, previewCompatibility } from '../api';
 import { tokenStore } from '../tokenStore';
 
 jest.mock('../tokenStore', () => ({
@@ -220,4 +220,20 @@ test('native Google sends only the ID token without an app bearer token', async 
   expect(new Headers(options.headers).has('Authorization')).toBe(false);
   expect(tokenStore.get).not.toHaveBeenCalled();
   expect(tokenStore.set).not.toHaveBeenCalled();
+});
+
+
+test('preview sends draft quantities and an abort signal with the app JWT', async () => {
+  jest.mocked(tokenStore.get).mockResolvedValue('fixture-token');
+  const result = { status: 'GREEN', summary: 'No issues', compatible: true, checks: [], facts: [] };
+  fetchMock.mockResolvedValue(response(200, result));
+  const controller = new AbortController();
+  const parts = [{ partId: 'drive-id', quantity: 3 }];
+  await expect(previewCompatibility(parts, controller.signal)).resolves.toEqual(result);
+  const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe('http://localhost:8080/api/v1/builds/compatibility/preview');
+  expect(options.method).toBe('POST');
+  expect(options.signal).toBe(controller.signal);
+  expect(JSON.parse(options.body as string)).toEqual({ parts });
+  expect(new Headers(options.headers).get('Authorization')).toBe('Bearer fixture-token');
 });

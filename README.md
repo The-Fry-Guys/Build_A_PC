@@ -330,3 +330,24 @@ The existing hosted Supabase schema is documented in [docs/erd.md](docs/erd.md),
 based on the team's 2026-11-09 export. It includes current defaults, nullable fields,
 category values, foreign-key behavior, and differences from the planned auth schema.
 The export is context only; do not run it as a migration or recreate hosted tables.
+
+
+## Live build compatibility
+
+Signed-in users see current-build compatibility on My Build and a compact status
+in the parts catalog. Results refresh after edits, including before the first save.
+Drives, RAM kits, case fans, and GPUs support multiple models and quantities;
+other categories keep one selection. RAM quantity counts kits, not individual modules.
+Conflicts explain the affected parts and do not block adding parts or saving drafts.
+Expand compatibility evidence for compared specifications, missing data, and alternatives.
+
+The client calls `POST /api/v1/builds/compatibility/preview` against the configured API.
+Deploy/rebuild the updated API before using this UI against Render, and apply Kyle's
+compatibility schema migrations to existing databases as documented. No additional
+schema migration is required for previewing. An API error is shown with Retry; it
+is never presented as compatibility success. Checks cover selected parts only,
+so a green result does not mean the PC is complete or every catalog fact is verified.
+
+The real-browser regression test in `client/e2e/compatibility.spec.ts` uses only the
+isolated Compose database and fixture users. It adds three M.2 drives to a two-slot
+motherboard, checks the conflict, reduces the quantity, and scans both screens with axe.

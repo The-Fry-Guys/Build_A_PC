@@ -8,7 +8,8 @@ info:
     /parts/{id}, GET /admin/users, PUT and DELETE /admin/users/{id},
     GET /builds, POST /builds, GET /builds/{id}, PUT /builds/{id}, DELETE /builds/{id},
     GET /builds/community, GET and POST /builds/{id}/reviews,
-    DELETE /builds/{id}/reviews/{reviewId}, and GET /builds/{id}/compatibility.
+    DELETE /builds/{id}/reviews/{reviewId}, GET /builds/{id}/compatibility, and
+    POST /builds/compatibility/preview.
     Catalog, user, and build lists support search or pagination as documented.
     Other operations marked planned describe the planned API contract.
     Versioned API responses use application/json and errors use application/problem+json.
@@ -445,6 +446,24 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    CompatibilityPreviewRequest:
+      type: object
+      required: [parts]
+      properties:
+        parts:
+          type: array
+          description: Unique catalog part IDs and positive quantities; an empty draft is allowed.
+          items:
+            type: object
+            required: [partId, quantity]
+            properties:
+              partId:
+                type: string
+                format: uuid
+              quantity:
+                type: integer
+                minimum: 1
 
     BuildCompatibility:
       type: object
@@ -1382,6 +1401,34 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /builds/compatibility/preview:
+    post:
+      x-implementation-status: implemented
+      tags: [Builds]
+      summary: Preview compatibility of unsaved catalog selections
+      description: Reuses saved-build rules and suggestions without creating or updating builds. Conflicts do not prevent saving drafts.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompatibilityPreviewRequest'
+      responses:
+        '200':
+          description: Current selection compatibility, warnings, and missing catalog evidence
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildCompatibility'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
