@@ -36,6 +36,7 @@ class SupabaseConnectionTests @Autowired constructor(
 ) {
     /** Verifies the Supabase host, PostgreSQL driver, connection validity, and a SQL query. */
     @Test
+    /** Verifies datasource connects to Supabase Postgre SQL and executes a query. */
     fun `datasource connects to Supabase PostgreSQL and executes a query`() {
         // Reuse the transaction's connection instead of borrowing a second pool slot.
         jdbcTemplate.execute(ConnectionCallback { connection ->
@@ -51,6 +52,7 @@ class SupabaseConnectionTests @Autowired constructor(
 
     /** Verifies that the remote catalog schema supports a bounded JPA query without writes. */
     @Test
+    /** Verifies catalog schema supports the actual repository query. */
     fun `catalog schema supports the actual repository query`() {
         // Works with an empty catalog and checks mapped columns without changing remote data.
         val page = repository.findAll(PageRequest.of(0, 1))
@@ -60,6 +62,7 @@ class SupabaseConnectionTests @Autowired constructor(
 
     /** Verifies that the HTTP catalog route returns the same records queried from Supabase. */
     @Test
+    /** Verifies parts endpoint returns the live Supabase page. */
     fun `parts endpoint returns the live Supabase page`() {
         val expected = repository.findMostUsed(PageRequest.of(0, 10))
         val response = mvc.get("/api/v1/parts?page=0&size=10")

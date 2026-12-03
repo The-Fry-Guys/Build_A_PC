@@ -8,6 +8,7 @@ import kotlin.test.assertFailsWith
 class E2eProfileGuardTests {
     /** Both common production profile names must reject the e2e token route at startup. */
     @Test
+    /** Verifies production and e2e cannot run together. */
     fun `production and e2e cannot run together`() {
         for (profile in listOf("prod", "production")) {
             val environment = MockEnvironment()
@@ -19,6 +20,7 @@ class E2eProfileGuardTests {
 
     /** A production database hostname must be rejected even without a named production profile. */
     @Test
+    /** Verifies hosted database is rejected. */
     fun `hosted database is rejected`() {
         val environment = MockEnvironment()
             .withProperty("spring.datasource.url", "jdbc:postgresql://hosted.example:5432/postgres")

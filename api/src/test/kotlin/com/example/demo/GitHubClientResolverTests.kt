@@ -28,11 +28,13 @@ class GitHubClientResolverTests {
     )
 
     @Test
+    /** Verifies selects web credentials. */
     fun `selects web credentials`() {
         assertSame(web, resolver.resolve(web.redirectUri))
     }
 
     @Test
+    /** Verifies selects Android credentials. */
     fun `selects Android credentials`() {
         assertSame(android, resolver.resolve(android.redirectUri))
     }
@@ -46,6 +48,7 @@ class GitHubClientResolverTests {
             " http://localhost:8081/auth",
         ],
     )
+    /** Verifies rejects callbacks outside the exact allowlist. */
     fun `rejects callbacks outside the exact allowlist`(uri: String) {
         val error = assertThrows<ResponseStatusException> {
             resolver.resolve(uri)
@@ -55,6 +58,7 @@ class GitHubClientResolverTests {
     }
 
     @Test
+    /** Verifies rejects duplicate configured callbacks. */
     fun `rejects duplicate configured callbacks`() {
         val invalid = GitHubClientResolver(
             GitHubOAuthProperties(web = web, android = web),
@@ -67,6 +71,7 @@ class GitHubClientResolverTests {
 
     @ParameterizedTest
     @ValueSource(strings = ["id", "secret"])
+    /** Verifies rejects missing selected credentials. */
     fun `rejects missing selected credentials`(missing: String) {
         val incomplete = GitHubOAuthProperties.Client(
             clientId = if (missing == "id") "" else "web-id",

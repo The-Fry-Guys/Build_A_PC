@@ -35,6 +35,7 @@ function AndroidRequest({ clientId, onReady }: {
   return null;
 }
 
+/** Handles Git Hub Provider. */
 export default function GitHubProvider({ children }: PropsWithChildren) {
   const router = useRouter();
   const clientId = process.env.EXPO_PUBLIC_GITHUB_ANDROID_CLIENT_ID?.trim();
@@ -51,12 +52,14 @@ export default function GitHubProvider({ children }: PropsWithChildren) {
     return () => { mounted.current = false; };
   }, []);
 
+  /** Handles register. */
   const register = useCallback((attempt: PreparedAttempt | null) => {
     if (busy.current) return;
     prepared.current = attempt;
     setReady(attempt !== null);
   }, []);
 
+  /** Handles start. */
   const start = () => {
     const attempt = prepared.current;
     if (!attempt || busy.current) return;

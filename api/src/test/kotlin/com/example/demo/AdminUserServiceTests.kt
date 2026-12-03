@@ -18,6 +18,7 @@ class AdminUserServiceTests {
 
     /** An unfiltered request retains nullable names and reports real database totals. */
     @Test
+    /** Verifies blank search maps approved profile fields and metadata. */
     fun `blank search maps approved profile fields and metadata`() {
         val user = User(email = "user@example.test", displayName = null, id = UUID.randomUUID())
         val request = directoryPage(0, 1)
@@ -31,6 +32,7 @@ class AdminUserServiceTests {
 
     /** Invalid limits and excessive offsets must fail before issuing any SQL. */
     @Test
+    /** Verifies invalid pages are rejected. */
     fun `invalid pages are rejected`() {
         for ((page, size) in listOf(-1 to 10, 0 to 0, 0 to 101, Int.MAX_VALUE to 100)) {
             val error = assertThrows<ResponseStatusException> { service.listUsers(null, page, size) }

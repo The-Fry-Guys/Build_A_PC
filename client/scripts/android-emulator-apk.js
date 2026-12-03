@@ -20,6 +20,7 @@ const environment = {
   APP_ANDROID_EMULATOR_HTTP: '1',
 };
 
+/** Handles expo. */
 function expo(args, env) {
   const result = spawnSync(process.execPath, [expoCli, ...args], {
     cwd,

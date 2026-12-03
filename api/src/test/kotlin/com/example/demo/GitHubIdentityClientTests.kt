@@ -44,11 +44,13 @@ class GitHubIdentityClientTests {
 
     private val client = GitHubIdentityClient(resolver, builder.build())
 
+    /** Verifies expect Json. */
     private fun expectJson(url: String, json: String) {
         server.expect(requestTo(url))
             .andRespond(withSuccess(json, MediaType.APPLICATION_JSON))
     }
 
+    /** Verifies expect Token. */
     private fun expectToken() {
         expectJson(
             "https://github.com/login/oauth/access_token",
@@ -56,12 +58,14 @@ class GitHubIdentityClientTests {
         )
     }
 
+    /** Verifies expect User. */
     private fun expectUser(
         json: String = """{"id":12345,"login":"test-user","name":"Test User"}""",
     ) {
         expectJson("https://api.github.com/user", json)
     }
 
+    /** Verifies exchange. */
     private fun exchange() = client.exchange(
         code = "fake-authorization-code",
         codeVerifier = verifier,
@@ -69,6 +73,7 @@ class GitHubIdentityClientTests {
     )
 
     @Test
+    /** Verifies rejected authorization code returns bad request. */
     fun `rejected authorization code returns bad request`() {
         expectJson(
             "https://github.com/login/oauth/access_token",
@@ -89,6 +94,7 @@ class GitHubIdentityClientTests {
             """[{"email":"user@example.com","primary":false,"verified":true}]""",
         ],
     )
+    /** Verifies missing verified primary email is rejected. */
     fun `missing verified primary email is rejected`(emails: String) {
         expectToken()
         expectUser()
@@ -108,6 +114,7 @@ class GitHubIdentityClientTests {
             """{"error":"incorrect_client_credentials"}""",
         ],
     )
+    /** Verifies unusable token response returns bad gateway. */
     fun `unusable token response returns bad gateway`(json: String) {
         expectJson("https://github.com/login/oauth/access_token", json)
 
@@ -124,6 +131,7 @@ class GitHubIdentityClientTests {
 
     @ParameterizedTest
     @ValueSource(strings = ["token", "user", "emails"])
+    /** Verifies provider HTTP failures return sanitized bad gateway. */
     fun `provider HTTP failures return sanitized bad gateway`(stage: String) {
         if (stage != "token") {
             expectToken()
@@ -154,6 +162,7 @@ class GitHubIdentityClientTests {
 
     @ParameterizedTest
     @ValueSource(strings = ["code", "verifier", "callback"])
+    /** Verifies invalid input is rejected before contacting Git Hub. */
     fun `invalid input is rejected before contacting GitHub`(invalid: String) {
         // No server expectations: any outgoing request will fail the test.
         val error = assertThrows<ResponseStatusException> {
@@ -173,6 +182,7 @@ class GitHubIdentityClientTests {
     }
 
     @Test
+    /** Verifies missing display name falls back to Git Hub login. */
     fun `missing display name falls back to GitHub login`() {
         expectToken()
         expectUser("""{"id":12345,"login":"test-user","name":null}""")
@@ -186,6 +196,7 @@ class GitHubIdentityClientTests {
     }
 
     @Test
+    /** Verifies exchanges code and returns verified primary identity. */
     fun `exchanges code and returns verified primary identity`() {
         val expectedForm = LinkedMultiValueMap<String, String>().apply {
             add("client_id", "fake-client-id")

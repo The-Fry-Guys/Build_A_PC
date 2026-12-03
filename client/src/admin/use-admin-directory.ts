@@ -36,10 +36,12 @@ export function useAdminDirectory(kind: DirectoryKind, enabled: boolean) {
       : getCatalogParts({ ...search, signal }),
   });
 
+  /** Handles after Mutation. */
   const afterMutation = async () => {
     setSearch((current) => current.page === 0 ? current : { ...current, page: 0 });
     if (accountId) await client.invalidateQueries({ queryKey: ['admin', accountId] });
   };
+  /** Handles mutation Error. */
   const mutationError = async (error: unknown) => {
     if (!(error instanceof ApiError) || ![401, 403].includes(error.status) || !accountId) return;
     await clearAdminQueries(client, accountId);

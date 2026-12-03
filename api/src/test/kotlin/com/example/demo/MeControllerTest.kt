@@ -37,6 +37,7 @@ class MeControllerTest @Autowired constructor(private val mvc: MockMvc) {
 
     /** Verifies that PUT /api/v1/me updates the signed-in user's display name and returns the updated profile. */
     @Test
+    /** Verifies update Profile returns updated user data (PRD 8). */
     fun `updateProfile returns updated user data (PRD-8)`() {
         val userId = UUID.randomUUID()
         val mockJwt = Jwt.withTokenValue("mock-token")
@@ -75,6 +76,7 @@ class MeControllerTest @Autowired constructor(private val mvc: MockMvc) {
 
     /** Verifies that DELETE /api/v1/me invokes account deletion and responds with 204 No Content. */
     @Test
+    /** Verifies delete Account calls service and returns 204 No Content (PRD 9). */
     fun `deleteAccount calls service and returns 204 No Content (PRD-9)`() {
         val userId = UUID.randomUUID()
         val mockJwt = Jwt.withTokenValue("mock-token")

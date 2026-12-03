@@ -37,6 +37,7 @@ export class ApiError extends Error {
   }
 }
 
+/** Handles endpoint. */
 function endpoint(path: string): string {
   const baseUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
 
@@ -47,6 +48,7 @@ function endpoint(path: string): string {
   return `${baseUrl.replace(/\/+$/, '')}${path}`;
 }
 
+/** Handles error Message. */
 function errorMessage(body: unknown, status: number): string {
   if (typeof body === 'object' && body !== null) {
     const problem = body as { detail?: unknown; title?: unknown };
@@ -63,6 +65,7 @@ function errorMessage(body: unknown, status: number): string {
   return `Request failed (HTTP ${status}).`;
 }
 
+/** Handles request. */
 async function request<T>(
   path: string,
   options: RequestInit,

@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Configuration
 class OpenApiConfiguration {
     /** Describes the implemented API and its application JWT authentication scheme. */
     @Bean
+    /** Handles implemented Api. */
     fun implementedApi(): OpenAPI = OpenAPI()
         .info(
             Info()

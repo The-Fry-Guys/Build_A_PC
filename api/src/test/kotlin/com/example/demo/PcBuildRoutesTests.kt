@@ -39,6 +39,7 @@ class PcBuildRoutesTests @Autowired constructor(
     private val newerBuild = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
 
     @BeforeEach
+    /** Verifies seed Builds. */
     fun seedBuilds() {
         val users = userRepository.saveAllAndFlush(
             listOf(
@@ -59,6 +60,7 @@ class PcBuildRoutesTests @Autowired constructor(
     }
 
     @Test
+    /** Verifies anonymous requests are rejected. */
     fun `anonymous requests are rejected`() {
         mvc.get("/api/v1/builds").andExpect {
             status { isUnauthorized() }
@@ -77,6 +79,7 @@ class PcBuildRoutesTests @Autowired constructor(
     }
 
     @Test
+    /** Verifies a non UUID principal is rejected. */
     fun `a non UUID principal is rejected`() {
         mvc.get("/api/v1/builds") { with(user("not-a-user-id")) }.andExpect {
             status { isUnauthorized() }
@@ -85,6 +88,7 @@ class PcBuildRoutesTests @Autowired constructor(
     }
 
     @Test
+    /** Verifies only the authenticated users builds are returned. */
     fun `only the authenticated users builds are returned`() {
         mvc.get("/api/v1/builds?user_id=$otherUser") { with(user(owner.toString())) }.andExpect {
             status { isOk() }
@@ -100,6 +104,7 @@ class PcBuildRoutesTests @Autowired constructor(
     }
 
     @Test
+    /** Verifies pagination and totals are scoped to the authenticated user. */
     fun `pagination and totals are scoped to the authenticated user`() {
         mvc.get("/api/v1/builds?page=1&size=1") { with(user(owner.toString())) }.andExpect {
             status { isOk() }
@@ -113,6 +118,7 @@ class PcBuildRoutesTests @Autowired constructor(
     }
 
     @Test
+    /** Verifies user with no builds receives an empty page. */
     fun `user with no builds receives an empty page`() {
         mvc.get("/api/v1/builds") { with(user(UUID.randomUUID().toString())) }.andExpect {
             status { isOk() }
@@ -123,6 +129,7 @@ class PcBuildRoutesTests @Autowired constructor(
     }
 
     @Test
+    /** Verifies created empty build appears in owners list and can be deleted. */
     fun `created empty build appears in owners list and can be deleted`() {
         val result = mvc.post("/api/v1/builds") {
             with(user(owner.toString()))
@@ -152,6 +159,7 @@ class PcBuildRoutesTests @Autowired constructor(
     }
 
     @Test
+    /** Verifies blank names and duplicate part ids are rejected. */
     fun `blank names and duplicate part ids are rejected`() {
         val partId = UUID.randomUUID()
         for (body in listOf(
@@ -167,6 +175,7 @@ class PcBuildRoutesTests @Autowired constructor(
     }
 
     @Test
+    /** Verifies build parts and name persist across create update and reload. */
     fun `build parts and name persist across create update and reload`() {
         val first = partRepository.saveAndFlush(CatalogPart(category = "cpu", name = "First"))
         val second = partRepository.saveAndFlush(CatalogPart(category = "video-card", name = "Second"))
@@ -220,6 +229,7 @@ class PcBuildRoutesTests @Autowired constructor(
     }
 
     @Test
+    /** Verifies quantities persist through creation replacement and deletion. */
     fun `quantities persist through creation replacement and deletion`() {
         val part = partRepository.saveAndFlush(CatalogPart(category = "memory", name = "Memory"))
         val result = mvc.post("/api/v1/builds") {
@@ -259,6 +269,7 @@ class PcBuildRoutesTests @Autowired constructor(
     }
 
     @Test
+    /** Verifies detail and update enforce ownership and missing builds. */
     fun `detail and update enforce ownership and missing builds`() {
         mvc.get("/api/v1/builds/$olderBuild") { with(user(otherUser.toString())) }.andExpect {
             status { isForbidden() }
@@ -281,6 +292,7 @@ class PcBuildRoutesTests @Autowired constructor(
     }
 
     @Test
+    /** Verifies invalid update does not modify the stored build. */
     fun `invalid update does not modify the stored build`() {
         val missingPart = UUID.randomUUID()
         val invalidBodies = listOf(
@@ -314,6 +326,7 @@ class PcBuildRoutesTests @Autowired constructor(
 
     @ParameterizedTest
     @ValueSource(strings = ["page=-1", "size=0", "size=101", "page=abc", "page=2147483647&size=100"])
+    /** Verifies invalid pagination is rejected. */
     fun `invalid pagination is rejected`(query: String) {
         mvc.get("/api/v1/builds?$query") { with(user(owner.toString())) }.andExpect {
             status { isBadRequest() }

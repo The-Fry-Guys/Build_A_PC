@@ -27,6 +27,7 @@ const user = {
   created_at: '2026-01-01T00:00:00Z',
 };
 
+/** Verifies response. */
 function response(status: number, body: unknown): Response {
   return {
     ok: status >= 200 && status < 300,

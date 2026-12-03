@@ -31,6 +31,7 @@ const exampleAssets = [
 
 const indexContent = `import { Text, View, StyleSheet } from "react-native";
 
+/** Handles Index. */
 export default function Index() {
   return (
     <View style={styles.container}>
@@ -50,6 +51,7 @@ const styles = StyleSheet.create({
 
 const layoutContent = `import { Stack } from "expo-router";
 
+/** Handles Root Layout. */
 export default function RootLayout() {
   return <Stack />;
 }
@@ -60,6 +62,7 @@ const rl = readline.createInterface({
   output: process.stdout,
 });
 
+/** Handles move Directories. */
 const moveDirectories = async (userInput) => {
   try {
     if (userInput === "y") {

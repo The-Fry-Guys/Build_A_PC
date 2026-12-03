@@ -4,6 +4,7 @@ import GitHubLogin from './github-login';
 import GoogleLogin from './google-login.web';
 import { ThemedText } from './themed-text';
 
+/** Handles Auth Panel. */
 export default function AuthPanel() {
   const { user, loading, error, retry, logout } = useSession();
   return <View style={{ gap: 12, marginTop: 88 }}>

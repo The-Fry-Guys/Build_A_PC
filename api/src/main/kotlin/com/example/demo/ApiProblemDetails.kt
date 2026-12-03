@@ -8,6 +8,7 @@ import org.springframework.http.ProblemDetail
 import tools.jackson.databind.ObjectMapper
 import java.net.URI
 
+/** Handles problem Detail. */
 internal fun problemDetail(
     status: HttpStatus,
     detail: String,
@@ -18,6 +19,7 @@ internal fun problemDetail(
     instance = URI.create(request.requestURI)
 }
 
+/** Handles write Problem Detail. */
 internal fun writeProblemDetail(
     status: HttpStatus,
     detail: String,
