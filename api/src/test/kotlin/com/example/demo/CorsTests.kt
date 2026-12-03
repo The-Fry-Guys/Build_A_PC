@@ -50,6 +50,7 @@ class CorsTests {
             header {
                 string("Access-Control-Allow-Origin", origin)
                 string("Access-Control-Allow-Headers", "Authorization")
+                string("Access-Control-Expose-Headers", "X-Request-ID")
                 doesNotExist("Access-Control-Allow-Credentials")
             }
         }

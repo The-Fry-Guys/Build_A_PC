@@ -24,6 +24,7 @@ class AppCorsConfiguration {
                 "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS",
             )
             allowedHeaders = listOf("Authorization", "Content-Type")
+            exposedHeaders = listOf(RequestLoggingFilter.HEADER)
             allowCredentials = false
             maxAge = PREFLIGHT_CACHE_SECONDS
         }

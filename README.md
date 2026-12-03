@@ -192,6 +192,7 @@ To build the API Docker image manually, run
 
 - `curl -i http://localhost:8080/api/v1/` returns API information.
 - `curl -i http://localhost:8080/actuator/health` reports database readiness (200 UP or 503 DOWN).
+- Responses include `X-Request-ID`; find that ID in the API logs. See the concise [scenario runbook](docs/runbook.md).
 - `curl -i 'http://localhost:8080/api/v1/parts?page=0&size=10'` returns a catalog page.
 - `curl -i http://localhost:8080/api/v1/parts/{id}` returns a part by UUID.
 - [Admin tools (PRD-6)](docs/admin-tools.md) explains admin provisioning and supported app behavior.

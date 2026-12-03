@@ -13,6 +13,8 @@ info:
     POST /builds/compatibility/preview.
     Catalog, user, and build lists support search or pagination as documented.
     Versioned API responses use application/json and errors use application/problem+json.
+    Application responses include a server-generated X-Request-ID header matching the
+    completion log. Query strings, credentials and request bodies are not included in that log.
     Database readiness is exposed by Spring Boot Actuator at /actuator/health using
     application/vnd.spring-boot.actuator.v3+json.
     Routing errors return HTTP 404 or HTTP 405 Problem Details; 405 includes an Allow header.
@@ -25,6 +27,13 @@ servers:
     description: Base API routing
 
 components:
+  headers:
+    RequestId:
+      description: Server-generated request UUID used to find the corresponding application log. Also exposed to allowed browser origins.
+      schema:
+        type: string
+        format: uuid
+
   securitySchemes:
     bearerAuth:
       type: http
@@ -781,6 +790,8 @@ components:
     Unauthorized:
       description: Missing or invalid JWT, or the token does not identify an available account.
       headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
         WWW-Authenticate:
           description: Bearer challenge on Spring Security authentication failures.
           schema:
@@ -822,6 +833,9 @@ components:
             $ref: '#/components/schemas/ProblemDetail'
     InternalServerError:
       description: An unexpected server error occurred.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
       content:
         application/problem+json:
           schema:
@@ -856,6 +870,9 @@ paths:
       responses:
         '200':
           description: The application and configured database are healthy.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
           content:
             application/vnd.spring-boot.actuator.v3+json:
               schema:
@@ -867,6 +884,9 @@ paths:
                     enum: [UP]
         '503':
           description: The application or configured database is unhealthy.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
           content:
             application/vnd.spring-boot.actuator.v3+json:
               schema:

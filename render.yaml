@@ -2,6 +2,8 @@ services:
   - type: web
     name: build-a-pc-api
     runtime: docker
+    # Deploy the commit behind a published release; avoid silently replacing a rehearsal rollback.
+    autoDeployTrigger: "off"
     dockerfilePath: ./api/Dockerfile
     dockerContext: .
     healthCheckPath: /actuator/health
@@ -33,4 +35,10 @@ services:
       - key: GITHUB_ANDROID_CLIENT_SECRET
         sync: false
       - key: GITHUB_ANDROID_REDIRECT_URI
+        sync: false
+      - key: GOOGLE_WEB_CLIENT_ID
+        sync: false
+      - key: GOOGLE_WEB_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_WEB_REDIRECT_URI
         sync: false

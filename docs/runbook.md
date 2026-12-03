@@ -1,51 +1,107 @@
 # Runbook
 
-Target: Expo web/Android, Spring Boot on Render, Supabase PostgreSQL. Production
-URLs, release automation, and deployment access still need team confirmation.
+## Before class
+
+Record the production web URL and current/previous release SHAs. Prepare Render/Supabase access,
+two accounts, a private build UUID, and a demo admin UUID. Rehearse first; keep secrets off screen.
 
 ## Deploy
 
-1. Ensure you're in the root of the project. To launch the app using the Render hosted
-   API, you can use this command: `docker compose up --build`. Please allow for
-   up to 3 minutes for the Render API to start up.
-   - If you're on MacOS or Linux or WSL you can use `curl -i https://build-a-pc-w99e.onrender.com/actuator/health`
-     to check if the API is successfully running.
-   - Once it is, refresh the app or the website.
-   - You can also click on `https://build-a-pc-w99e.onrender.com/` to see if Render API is actually up, **this is the most common issue so if something is not working check on this**
-2. If you have the `.env` files loaded into your project and want to host the API locally do:
-   `EXPO_PUBLIC_API_URL=http://localhost:8080/api/v1 docker compose --profile local up --build`
-3. After choosing which type of API hosing you'd like to access and running one of the commands
-   you can go to `http://localhost:8081` to view the frontend.
+1. Publish a tested GitHub Release; get its SHA with `git rev-list -n 1 <tag>`.
+2. In Render, set **Auto-Deploy → Off**. The Blueprint also sets this; sync it for existing services.
+3. **Manual Deploy → Deploy a specific commit** using that SHA; deploy the matching web release.
+4. Check the SHA, health, sign-in, and saving/reopening a build on both clients.
+
+See [deployment setup](../README.md#deploy-the-api-on-render) for API URL, CORS and OAuth settings.
+
+## Roll back and forward
+
+1. Record the current deploy; choose a previous release compatible with the current database.
+2. In Render **Deploys**, select that successful deploy → **Rollback → Rollback to this deploy**.
+3. Check SHA, health, login and a saved build; roll back the web host if a matching client is needed.
+4. Deploy the recorded current SHA again; repeat the checks.
+
+Leave auto-deploy off for release-only deployment. Rollback does **not** undo database changes.
+It can restore old environment values: never restore a leaked secret; rebuild the older commit with current secrets instead.
+[Render rollback details](https://render.com/docs/rollbacks).
+
+## Health and request logs
+
+```bash
+curl -i https://build-a-pc-w99e.onrender.com/actuator/health
+```
+
+Expect `200` / `UP`. Copy the returned `X-Request-ID` and search it in Render **Logs**.
+Find the `http_request` line: method, path, status, duration.
+Locally: `docker compose --profile local logs --tail 100 api` from the repo root.
+Database failures report `503` / `DOWN`. Proxy-generated errors may have no application request ID.
+
+## Ownership and admin cards
+
+In the signed-in production tab's console, define this helper (it does not print the token):
+
+```js
+const cardGet = path => fetch('https://build-a-pc-w99e.onrender.com/api/v1' + path, {
+  headers: { Authorization: 'Bearer ' + sessionStorage.getItem('buildapc.appJwt') }
+}).then(async r => ({status: r.status, requestId: r.headers.get('X-Request-ID'), body: await r.json()}));
+```
+
+### Ownership
+
+As the build owner, `await cardGet('/builds/BUILD_UUID')` must return `200`.
+As the second account, expect `403`. Confirm the owner's build still opens.
+Use a private build endpoint; community routes intentionally share build information.
+
+### Revoke admin
+
+1. As the demo admin, `await cardGet('/admin/users')` returns `200`.
+2. In Supabase SQL Editor, replace the UUID and run:
+
+   ```sql
+   UPDATE public.users SET role = 'USER' WHERE id = 'DEMO_ADMIN_UUID'::uuid;
+   ```
+
+3. Repeat the call **without signing in again**: expect `403` with the same token.
+4. Restore the demo account using the same SQL with `role = 'ADMIN'`; refresh the app.
 
 ## Rotate a secret
 
-Replace a leaked secret in GitHub OAuth Apps or the Google web OAuth client, update
-Render's corresponding secret, and restart the
-API. For the app signing key, securely generate at least 32 random bytes, update
-`APP_JWT_SECRET_BASE64`, and restart every API instance together. Existing JWTs become
-invalid; users must sign in again. Rotate database credentials in Supabase and update
-every API instance when affected. Verify health/login; never paste secrets into
-tickets, logs, or commits.
+Use the app signing key for a concrete walkthrough:
 
-## Logs and health
+1. Privately generate a replacement with `openssl rand -base64 32`.
+2. Replace `APP_JWT_SECRET_BASE64` in Render **Environment → Save only**, then redeploy the current release SHA on all API instances.
+3. An old session's private request must return `401`; new sign-in must work. Verify health.
 
-Use Render's service logs, or `docker compose logs --tail 100 api` from `api/` for
-the local stack. Check `/actuator/health`: 200/UP is healthy; 503/DOWN indicates a
-failed dependency. Correlate failures by time and route. Request-ID logging is still
-pending; the required request-ID demonstration cannot yet be claimed.
+OAuth secret: replace at the provider and in Render; redeploy and test sign-in.
+Database password: replace in Supabase and Render's `DB_PASSWORD`; redeploy.
+Revoke leaked credentials first; remove exposed copies and run Gitleaks. Never show the values.
 
 ## Database unreachable
 
-Check Supabase service status, connectivity, configured pooler host/port, and the
-project-qualified database username. Check credentials through the secret manager,
-not logs. Check connection usage across instances; each normal API pool allows three
-connections. Restore connectivity and confirm health plus a parts query. Show the
-client's error/retry state while unavailable; do not substitute fabricated data.
+**Before class:** the database operator must configure an API-only login with working table/row-security permissions.
+Verify login/catalog access first. Never disable `postgres` or shared logins.
+Replace `buildapc_app` below with that SQL role name (no pooler project suffix).
 
-## Local checks
+Keep an admin SQL console open. Briefly block only the app login:
 
-Follow [README setup](../README.md) and [isolated acceptance tests](admin-tools.md#isolated-web-acceptance-test).
-The disposable e2e stack is for testing only. Stop it afterward to release port 8080.
+```sql
+ALTER ROLE buildapc_app NOLOGIN;
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+WHERE usename = 'buildapc_app' AND pid <> pg_backend_pid();
+```
 
-For the class visitor exercise, use the [onboarding checklist](onboarding.md) to
-record each command, result, blocker, host/visitor assignment, and triage owner.
+Show a **fresh** catalog request/search: expect an error and Retry; cached parts can hide the failure.
+Health should return `503` / `DOWN`. Immediately restore access, even if the demo fails:
+
+```sql
+ALTER ROLE buildapc_app LOGIN;
+```
+
+Wait for health `200` / `UP`, then Retry and confirm real parts load.
+Unexpected outage: check Supabase status, pooler host/port, credentials and connection limits.
+Do not pause shared Supabase or change the production URL to localhost for the card.
+
+## Local rehearsal and evidence
+
+Use [README setup](../README.md) and [isolated browser tests](admin-tools.md#isolated-web-acceptance-test).
+Record the card/result. File problems as `dry-run` issues with an owner, milestone and runbook fix.
