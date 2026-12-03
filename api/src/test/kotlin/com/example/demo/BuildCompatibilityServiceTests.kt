@@ -168,6 +168,248 @@ class BuildCompatibilityServiceTests {
         assertEquals(CompatibilityBasis.UNVERIFIED_CATALOG, result.checks.single { it.code == "CPU_SOCKET" }.basis)
     }
 
+    @Test
+    fun `RAM speed and capacity limits include their exact boundaries`() {
+        val motherboard = part(
+            "motherboard", "Board", motherboardMemorySlots = 4, motherboardMaxMemoryGb = 64,
+            motherboardMemoryType = "DDR5", motherboardMinMemorySpeedMtS = 4800, motherboardMaxMemorySpeedMtS = 6000,
+        )
+        val minSpeedMemory = part(
+            "memory", "Minimum-speed RAM", memoryType = " ddr5 ", memoryRatedSpeedMtS = 4800,
+            memoryModulesPerKit = 2, memoryCapacityGbPerKit = 32,
+        )
+        val maxSpeedMemory = part(
+            "memory", "Maximum-speed RAM", memoryType = "DDR5", memoryRatedSpeedMtS = 6000,
+            memoryModulesPerKit = 2, memoryCapacityGbPerKit = 32,
+        )
+
+        val result = evaluate(listOf(motherboard, minSpeedMemory, maxSpeedMemory))
+
+        assertEquals(CompatibilityCheckOutcome.COMPATIBLE, result.checks.single { it.code == "MEMORY_SPEED" }.outcome)
+        assertEquals(CompatibilityCheckOutcome.COMPATIBLE, result.checks.single { it.code == "MEMORY_SLOTS" }.outcome)
+        assertEquals(CompatibilityCheckOutcome.COMPATIBLE, result.checks.single { it.code == "MEMORY_CAPACITY" }.outcome)
+        assertEquals(CompatibilityStatus.GREEN, result.status)
+    }
+
+    @Test
+    fun `RAM generation speed and capacity violations are reported independently`() {
+        val motherboard = part(
+            "motherboard", "Board", motherboardMemorySlots = 4, motherboardMaxMemoryGb = 16,
+            motherboardMemoryType = "DDR5", motherboardMinMemorySpeedMtS = 4800, motherboardMaxMemorySpeedMtS = 6000,
+        )
+        val memory = part(
+            "memory", "Out of range RAM", memoryType = "DDR4", memoryRatedSpeedMtS = 4600,
+            memoryModulesPerKit = 2, memoryCapacityGbPerKit = 32,
+        )
+
+        val result = evaluate(listOf(motherboard, memory))
+
+        assertEquals(CompatibilityStatus.RED, result.status)
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, result.checks.single { it.code == "MEMORY_TYPE_MISMATCH" }.outcome)
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, result.checks.single { it.code == "MEMORY_SPEED_OUTSIDE_RANGE" }.outcome)
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, result.checks.single { it.code == "MEMORY_CAPACITY_EXCEEDED" }.outcome)
+    }
+
+    @Test
+    fun `SATA port counts honor quantities and unknown storage interfaces stay unknown`() {
+        val motherboard = part("motherboard", "Board", motherboardSataPorts = 1)
+        val firstDrive = part("internal-hard-drive", "SATA drive", storageInterface = "SATA")
+        val secondDrive = part("internal-hard-drive", "Second SATA drive", storageInterface = "SATA")
+        val unknownDrive = part("internal-hard-drive", "Unclassified drive", storageInterface = "SCSI")
+
+        val result = evaluate(listOf(motherboard, firstDrive, secondDrive, unknownDrive))
+
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, result.checks.single { it.code == "SATA_SLOTS_EXCEEDED" }.outcome)
+        val unknown = result.checks.single { it.code == "STORAGE_INTERFACE" }
+        assertEquals(CompatibilityCheckOutcome.UNKNOWN, unknown.outcome)
+        assertEquals("Storage interface or form factor", unknown.missingSpecifications.single().specification)
+    }
+
+    @Test
+    fun `missing M2 slot count is unknown even when drive size and interface match`() {
+        val motherboard = part(
+            "motherboard", "Board", motherboardM2SupportedSizes = "2280",
+            motherboardM2SupportedInterfaces = "NVMe",
+        )
+        val drive = part("internal-hard-drive", "NVMe drive", storageInterface = "NVMe", storageFormFactor = "M.2 2280")
+
+        val result = evaluate(listOf(motherboard, drive))
+        val slotCheck = result.checks.single { it.code == "M2_SLOTS" }
+
+        assertEquals(CompatibilityStatus.YELLOW, result.status)
+        assertEquals(CompatibilityCheckOutcome.UNKNOWN, slotCheck.outcome)
+        assertEquals("Motherboard M.2 ports", slotCheck.missingSpecifications.single().specification)
+        assertEquals(CompatibilityCheckOutcome.COMPATIBLE, result.checks.single { it.code == "M2_SIZE" }.outcome)
+        assertEquals(CompatibilityCheckOutcome.COMPATIBLE, result.checks.single { it.code == "M2_INTERFACE" }.outcome)
+    }
+
+    @Test
+    fun `case rejects unsupported board size and GPU length beyond clearance`() {
+        val motherboard = part("motherboard", "Mini board", motherboardFormFactor = "Mini-ITX")
+        val gpu = part("video-card", "Long GPU", gpuLengthMm = 281)
+        val casePart = part(
+            "case", "Compact case", caseSupportedMotherboardFormFactors = "ATX, Micro ATX",
+            caseMaxGpuLengthMm = 280,
+        )
+
+        val result = evaluate(listOf(motherboard, gpu, casePart))
+
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, result.checks.single { it.code == "MOTHERBOARD_FORM_FACTOR_MISMATCH" }.outcome)
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, result.checks.single { it.code == "GPU_CLEARANCE_EXCEEDED" }.outcome)
+        assertEquals(CompatibilityStatus.RED, result.status)
+    }
+
+    @Test
+    fun `missing GPU or case clearance data stays unknown`() {
+        val gpu = part("video-card", "Unspecified GPU")
+        val casePart = part("case", "Case", caseMaxGpuLengthMm = 300)
+
+        val result = evaluate(listOf(gpu, casePart))
+        val check = result.checks.single { it.code == "GPU_CLEARANCE" }
+
+        assertEquals(CompatibilityStatus.YELLOW, result.status)
+        assertEquals(CompatibilityCheckOutcome.UNKNOWN, check.outcome)
+        assertEquals("GPU length", check.missingSpecifications.single().specification)
+    }
+
+    @Test
+    fun `cooler socket and liquid radiator fit are checked separately`() {
+        val cpu = part("cpu", "CPU", cpuSocket = "AM5")
+        val cooler = part("cpu-cooler", "Liquid cooler", cpuCoolerSupportedSockets = "LGA1700", cpuCoolerType = "Liquid", cpuCoolerRadiatorSizeMm = 360)
+        val casePart = part("case", "Case", caseSupportedRadiatorSizesMm = "120,240")
+
+        val result = evaluate(listOf(cpu, cooler, casePart))
+
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, result.checks.single { it.code == "CPU_COOLER_SOCKET_MISMATCH" }.outcome)
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, result.checks.single { it.code == "RADIATOR_SIZE_MISMATCH" }.outcome)
+        assertEquals(CompatibilityImpact.HARD_CONFLICT, result.checks.single { it.code == "RADIATOR_SIZE_MISMATCH" }.impact)
+    }
+
+    @Test
+    fun `missing liquid radiator size returns unknown rather than a fit result`() {
+        val cooler = part("cpu-cooler", "Liquid cooler", cpuCoolerType = "AIO")
+        val casePart = part("case", "Case", caseSupportedRadiatorSizesMm = "120,240")
+
+        val result = evaluate(listOf(cooler, casePart))
+        val check = result.checks.single { it.code == "RADIATOR_SIZE" }
+
+        assertEquals(CompatibilityStatus.YELLOW, result.status)
+        assertEquals(CompatibilityCheckOutcome.UNKNOWN, check.outcome)
+        assertEquals("Radiator size", check.missingSpecifications.single().specification)
+    }
+
+    @Test
+    fun `front IO zero demand needs no header while positive demand uses header capacity`() {
+        val motherboard = part("motherboard", "Board", motherboardUsb2Headers = 1, motherboardUsbCHeaders = 0)
+        val casePart = part(
+            "case", "Case", caseFrontUsb2Ports = 2, caseFrontUsb3TypeAPorts = 0,
+            caseFrontUsbTypeCPorts = 1,
+        )
+
+        val result = evaluate(listOf(motherboard, casePart))
+
+        assertEquals(CompatibilityCheckOutcome.COMPATIBLE, result.checks.single { it.code == "USB2_HEADERS" }.outcome)
+        assertEquals(CompatibilityCheckOutcome.COMPATIBLE, result.checks.single { it.code == "USB3_HEADERS" }.outcome)
+        val usbC = result.checks.single { it.code == "USB_C_HEADERS_INSUFFICIENT" }
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, usbC.outcome)
+        assertEquals(CompatibilityImpact.RECOMMENDATION, usbC.impact)
+        assertEquals(CompatibilityStatus.YELLOW, result.status)
+    }
+
+    @Test
+    fun `missing fan header data returns an unknown recommendation`() {
+        val motherboard = part("motherboard", "Board", motherboardFanHeaders = 4)
+        val fan = part("case-fan", "Fan", quantity = 2)
+
+        val result = evaluate(listOf(motherboard, fan))
+        val check = result.checks.single { it.code == "FAN_HEADERS" }
+
+        assertEquals(CompatibilityStatus.YELLOW, result.status)
+        assertEquals(CompatibilityCheckOutcome.UNKNOWN, check.outcome)
+        assertEquals(CompatibilityImpact.RECOMMENDATION, check.impact)
+        assertEquals("Fan headers required", check.missingSpecifications.single().specification)
+    }
+
+    @Test
+    fun `PSU case form factor mismatch is a hard conflict`() {
+        val psu = part("power-supply", "SFX PSU", psuFormFactor = "SFX")
+        val casePart = part("case", "ATX case", caseSupportedPsuFormFactors = "ATX, SFX-L")
+
+        val result = evaluate(listOf(psu, casePart))
+        val check = result.checks.single { it.code == "PSU_CASE_FORM_FACTOR_MISMATCH" }
+
+        assertEquals(CompatibilityStatus.RED, result.status)
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, check.outcome)
+        assertEquals(CompatibilityImpact.HARD_CONFLICT, check.impact)
+    }
+
+    @Test
+    fun `missing PSU or case form factor is unknown`() {
+        val psu = part("power-supply", "Unspecified PSU")
+        val casePart = part("case", "Unspecified case")
+
+        val result = evaluate(listOf(psu, casePart))
+        val check = result.checks.single { it.code == "PSU_CASE_FORM_FACTOR" }
+
+        assertEquals(CompatibilityStatus.YELLOW, result.status)
+        assertEquals(CompatibilityCheckOutcome.UNKNOWN, check.outcome)
+        assertEquals(2, check.missingSpecifications.size)
+    }
+
+    @Test
+    fun `unknown GPU power connector data does not pass the connector check`() {
+        val gpu = part("video-card", "GPU with legacy connector", gpuPowerConnectors = "6-pin")
+        val psu = part("power-supply", "PSU", psuPcie8PinCount = 2, psuPcie12VhpwrCount = 0, psuPcie12V2x6Count = 0)
+
+        val result = evaluate(listOf(gpu, psu))
+        val check = result.checks.single { it.code == "GPU_POWER_CONNECTORS" }
+
+        assertEquals(CompatibilityStatus.YELLOW, result.status)
+        assertEquals(CompatibilityCheckOutcome.UNKNOWN, check.outcome)
+        assertEquals("GPU power connectors", check.missingSpecifications.single().specification)
+    }
+
+    @Test
+    fun `missing PSU connector count stays unknown when the GPU requires that connector`() {
+        val gpu = part("video-card", "GPU", gpuPowerConnectors = "12VHPWR")
+        val psu = part("power-supply", "Unspecified PSU", psuPcie8PinCount = 0)
+
+        val result = evaluate(listOf(gpu, psu))
+        val check = result.checks.single { it.code == "GPU_POWER_CONNECTORS" }
+
+        assertEquals(CompatibilityStatus.YELLOW, result.status)
+        assertEquals(CompatibilityCheckOutcome.UNKNOWN, check.outcome)
+        assertEquals("PSU PCIE_12VHPWR connector count", check.missingSpecifications.single().specification)
+    }
+
+    @Test
+    fun `CPU GPU headroom equality meets the estimate without becoming a hard conflict`() {
+        val cpu = part("cpu", "CPU", cpuTdpWatts = 100)
+        val gpu = part("video-card", "GPU", gpuPowerDrawWatts = 100, gpuPowerConnectors = "8-pin")
+        val psu = part("power-supply", "240W PSU", psuWattage = 240, psuPcie8PinCount = 1)
+
+        val result = evaluate(listOf(cpu, gpu, psu))
+        val check = result.checks.single { it.code == "PSU_HEADROOM_ESTIMATE" }
+
+        assertEquals(CompatibilityStatus.GREEN, result.status)
+        assertEquals(CompatibilityCheckOutcome.COMPATIBLE, check.outcome)
+        assertEquals(CompatibilityImpact.RECOMMENDATION, check.impact)
+        assertEquals(CompatibilityBasis.ESTIMATED, check.basis)
+        assertTrue(check.message.contains("recommends 240W"))
+    }
+
+    @Test
+    fun `multiple selected singleton components are rejected`() {
+        val cpu = part("cpu", "CPU", quantity = 2)
+
+        val result = evaluate(listOf(cpu))
+        val check = result.checks.single { it.code == "TOO_MANY_CPU" }
+
+        assertEquals(CompatibilityStatus.RED, result.status)
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, check.outcome)
+        assertEquals(CompatibilityImpact.HARD_CONFLICT, check.impact)
+    }
+
     /** Evaluates snapshots through the same service path used by the controller. */
     private fun evaluate(parts: List<CompatibilityPartSnapshot>): BuildCompatibilityResponse {
         val snapshots = mock(CompatibilitySnapshotRepository::class.java)
@@ -182,7 +424,8 @@ class BuildCompatibilityServiceTests {
         category: String, name: String, quantity: Int = 1, specificationVerified: Boolean = true, cpuSocket: String? = null, cpuTdpWatts: Int? = null,
         motherboardSocket: String? = null, motherboardFormFactor: String? = null, motherboardMemorySlots: Int? = null,
         motherboardMaxMemoryGb: Int? = null, motherboardMemoryType: String? = null, motherboardMinMemorySpeedMtS: Int? = null,
-        motherboardMaxMemorySpeedMtS: Int? = null, motherboardFanHeaders: Int? = null, memoryType: String? = null,
+        motherboardMaxMemorySpeedMtS: Int? = null, motherboardFanHeaders: Int? = null, motherboardSataPorts: Int? = null,
+        memoryType: String? = null,
         memoryModulesPerKit: Int? = null, memoryCapacityGbPerKit: Int? = null, motherboardM2Slots: Int? = null,
         motherboardM2SupportedSizes: String? = null, motherboardM2SupportedInterfaces: String? = null, motherboardUsb2Headers: Int? = null,
         motherboardUsb3Headers: Int? = null, motherboardUsbCHeaders: Int? = null, memoryRatedSpeedMtS: Int? = null, storageInterface: String? = null,
@@ -200,7 +443,8 @@ class BuildCompatibilityServiceTests {
         motherboardFormFactor = motherboardFormFactor, motherboardMemorySlots = motherboardMemorySlots,
         motherboardMaxMemoryGb = motherboardMaxMemoryGb, motherboardMemoryType = motherboardMemoryType,
         motherboardMinMemorySpeedMtS = motherboardMinMemorySpeedMtS, motherboardMaxMemorySpeedMtS = motherboardMaxMemorySpeedMtS,
-        motherboardFanHeaders = motherboardFanHeaders, memoryType = memoryType, memoryModulesPerKit = memoryModulesPerKit,
+        motherboardFanHeaders = motherboardFanHeaders, motherboardSataPorts = motherboardSataPorts,
+        memoryType = memoryType, memoryModulesPerKit = memoryModulesPerKit,
         memoryCapacityGbPerKit = memoryCapacityGbPerKit, motherboardM2Slots = motherboardM2Slots,
         motherboardM2SupportedSizes = motherboardM2SupportedSizes, motherboardM2SupportedInterfaces = motherboardM2SupportedInterfaces,
         motherboardUsb2Headers = motherboardUsb2Headers, motherboardUsb3Headers = motherboardUsb3Headers,
