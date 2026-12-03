@@ -5,9 +5,13 @@ import io.restassured.http.ContentType
 import io.restassured.specification.RequestSpecification
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.verifyNoInteractions
+import org.yaml.snakeyaml.Yaml
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
@@ -59,6 +63,31 @@ class ApiHttpIntegrationTests {
 
     private val email = "http-${UUID.randomUUID()}@example.test"
     private val providerId = UUID.randomUUID().toString()
+
+    @Test
+    @ExtendWith(OutputCaptureExtension::class)
+    fun `response request IDs match exactly one completion log including security denials`(output: CapturedOutput) {
+        val regular = users.saveAndFlush(User(email = email))
+        val token = tokens.issueFor(regular)
+        for ((path, status) in listOf("/actuator/health" to 200, "/api/v1/me" to 401,
+            "/api/v1/admin/users" to 403, "/api/v1/parts?page=-1" to 400,
+            "/missing-request-log-route" to 404)) {
+            val call = request()
+            if (status == 403) call.header("Authorization", "Bearer $token")
+            val response = call.get(path).then().statusCode(status).extract().response()
+            val id = assertNotNull(response.header(RequestLoggingFilter.HEADER))
+            UUID.fromString(id)
+            // The HTTP body can reach the client just before the server finishes its filter.
+            val deadline = System.nanoTime() + 2_000_000_000L
+            var logs = output.out.lineSequence().filter { it.contains("http_request request_id=$id ") }.toList()
+            while (logs.isEmpty() && System.nanoTime() < deadline) {
+                Thread.sleep(10)
+                logs = output.out.lineSequence().filter { it.contains("http_request request_id=$id ") }.toList()
+            }
+            assertEquals(1, logs.size, "One completion line for $path")
+            assertTrue(logs.single().contains("path=${path.substringBefore('?')} status=$status "))
+        }
+    }
 
     // HTTP handlers run on server threads, so cleanup must not rely on a test transaction.
     @AfterEach
@@ -237,7 +266,28 @@ class ApiHttpIntegrationTests {
             .then().statusCode(200).extract().asString()
         assertTrue(contract.startsWith("openapi: 3.0.3"))
         assertTrue(contract.contains("  /auth/github:"))
-        assertTrue(contract.contains("x-implementation-status: planned"))
+        val documented: JsonNode = json.valueToTree(Yaml().load<Map<String, Any>>(contract))
+        val paths = documented.path("paths")
+        assertFalse(paths.has("/users/me"))
+        val profile = paths.path("/me")
+        assertEquals("implemented", profile.path("put").path("x-implementation-status").stringValue())
+        assertEquals("implemented", profile.path("delete").path("x-implementation-status").stringValue())
+        assertEquals("implemented", profile.path("patch").path("x-implementation-status").stringValue())
+        assertEquals("#/components/schemas/ProfileUpdateRequest", profile.path("patch").path("requestBody")
+            .path("content").path("application/json").path("schema").path("\$ref").stringValue())
+        val buildPatch = paths.path("/builds/{id}").path("patch")
+        assertEquals("implemented", buildPatch.path("x-implementation-status").stringValue())
+        assertEquals("#/components/schemas/BuildBudgetPatchRequest", buildPatch.path("requestBody")
+            .path("content").path("application/json").path("schema").path("\$ref").stringValue())
+        val updateSchema = profile.path("put").path("requestBody").path("content")
+            .path("application/json").path("schema").path("\$ref").stringValue()
+        assertEquals("#/components/schemas/ProfileUpdateRequest", updateSchema)
+        val update = documented.path("components").path("schemas").path("ProfileUpdateRequest")
+        assertTrue(update.path("required").any { it.stringValue() == "displayName" })
+        assertEquals("string", update.path("properties").path("displayName").path("type").stringValue())
+        assertEquals("#/components/schemas/User", profile.path("put").path("responses")
+            .path("200").path("content").path("application/json").path("schema").path("\$ref").stringValue())
+        assertTrue(profile.path("delete").path("responses").has("204"))
 
         val html = request().accept("text/html").get("/swagger-ui/index.html")
             .then().statusCode(200).extract().asString()
@@ -257,6 +307,11 @@ class ApiHttpIntegrationTests {
         val document = parse(generated)
         assertTrue(document.path("paths").has("/api/v1/auth/github"))
         assertTrue(document.path("paths").has("/api/v1/me"))
+        val profile = document.path("paths").path("/api/v1/me")
+        assertTrue(profile.has("put"))
+        assertTrue(profile.has("delete"))
+        assertTrue(profile.has("patch"))
+        assertTrue(document.path("paths").path("/api/v1/builds/{id}").has("patch"))
         assertTrue(document.path("paths").has("/api/v1/auth/google"))
         val bearerScheme = document.path("components").path("securitySchemes").path("bearerAuth").path("scheme")
         assertEquals("bearer", bearerScheme.stringValue())

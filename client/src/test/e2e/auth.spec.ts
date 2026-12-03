@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('GitHub sign-in opens an authorization popup with PKCE and can be cancelled', async ({ page, context }) => {
   const exchanges: string[] = [];

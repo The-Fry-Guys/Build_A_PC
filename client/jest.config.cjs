@@ -20,6 +20,8 @@ module.exports = {
     'src/admin/use-admin-directory.ts',
     'src/admin/query-provider.tsx',
     'src/hooks/useBuild.ts',
+    'src/hooks/build-context.tsx',
+    'src/hooks/use-build-compatibility.ts',
     'src/utils/compatibility.ts',
   ],
   coverageThreshold: {

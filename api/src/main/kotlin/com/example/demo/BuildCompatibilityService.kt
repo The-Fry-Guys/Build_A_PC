@@ -3,6 +3,8 @@ package com.example.demo
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
+import org.springframework.http.HttpStatus
+import org.springframework.web.server.ResponseStatusException
 
 /** Owns database lookup, rule evaluation, and catalog suggestions for build compatibility. */
 @Service
@@ -14,7 +16,23 @@ class BuildCompatibilityService(
     @Transactional(readOnly = true)
     /** Handles evaluate. */
     fun evaluate(buildId: UUID): BuildCompatibilityResponse {
-        val parts = snapshots.findForBuild(buildId)
+        return evaluateParts(snapshots.findForBuild(buildId))
+    }
+
+    /** Evaluates catalog selections without creating or modifying a saved build. */
+    @Transactional(readOnly = true)
+    fun preview(parts: List<BuildPartWriteRequest>): BuildCompatibilityResponse {
+        if (parts.map { it.partId }.distinct().size != parts.size || parts.any { it.quantity == null || it.quantity < 1 }) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Part IDs must be unique and quantities must be positive.")
+        }
+        val snapshots = snapshots.findForSelections(parts)
+        if (snapshots.size != parts.size) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "One or more parts were not found.")
+        }
+        return evaluateParts(snapshots)
+    }
+
+    private fun evaluateParts(parts: List<CompatibilityPartSnapshot>): BuildCompatibilityResponse {
         val checks = evaluator.evaluate(parts).map { check -> check.copy(suggestedParts = suggestionsFor(check, parts)) }
         val status = when {
             checks.any { it.outcome == CompatibilityCheckOutcome.INCOMPATIBLE && it.impact == CompatibilityImpact.HARD_CONFLICT } -> CompatibilityStatus.RED

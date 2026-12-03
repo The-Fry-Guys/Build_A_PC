@@ -310,9 +310,19 @@ export function createSavedBuild(input: SavedBuildInput): Promise<SavedBuildDeta
   return request('/builds', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }, true);
 }
 
-/** Updates an existing saved build owned by the signed-in user. */
-export function updateSavedBuild(id: string, input: SavedBuildInput): Promise<SavedBuildDetail> {
+/** Patches budget-only changes when a saved baseline is available; otherwise replaces the full build. */
+export function updateSavedBuild(id: string, input: SavedBuildInput, previous?: SavedBuildDetail): Promise<SavedBuildDetail> {
+  if (previous?.id === id && previous.name === input.name && previous.budget !== input.budget
+      && previous.parts.length === input.parts.length
+      && previous.parts.every(part => input.parts.some(selection => selection.partId === part.part_id && selection.quantity === part.quantity))) {
+    return updateSavedBuildBudget(id, input.budget);
+  }
   return request(`/builds/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }, true);
+}
+
+/** Changes only an owned saved build's budget; null removes the spending limit. */
+export function updateSavedBuildBudget(id: string, budget: number | null): Promise<SavedBuildDetail> {
+  return request(`/builds/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ budget }) }, true);
 }
 
 /** Admin user fields may be edited without granting access to change account roles. */
@@ -362,7 +372,7 @@ export function updateProfile(displayName: string): Promise<AppUser> {
   return request<AppUser>(
     '/me',
     {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ displayName }),
     },
@@ -463,4 +473,32 @@ export function deleteBuildReview(
       { method: 'DELETE' },
       true,
   );
+}
+/** Server-evaluated evidence for one selection rule. */
+export interface CompatibilityCheck {
+  outcome: 'COMPATIBLE' | 'INCOMPATIBLE' | 'UNKNOWN';
+  impact: 'HARD_CONFLICT' | 'RECOMMENDATION';
+  basis: string;
+  code: string;
+  message: string;
+  part_ids: string[];
+  compared_specifications: { part_id: string; specification: string; value: string }[];
+  missing_specifications: { part_id: string; specification: string }[];
+  suggested_parts: { part_id: string; name: string; category: string; satisfies_requirement: string }[];
+}
+
+/** Existing compatibility contract shared by saved builds and draft previews. */
+export interface BuildCompatibility {
+  status: 'GREEN' | 'YELLOW' | 'RED';
+  summary: string;
+  compatible: boolean;
+  checks: CompatibilityCheck[];
+  facts: { part_id: string; label: string; value: string }[];
+}
+
+/** Evaluates current parts without persisting the draft. */
+export function previewCompatibility(parts: { partId: string; quantity: number }[], signal?: AbortSignal): Promise<BuildCompatibility> {
+  return request('/builds/compatibility/preview', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parts }), signal,
+  }, true);
 }

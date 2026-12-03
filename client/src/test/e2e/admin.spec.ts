@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const api = 'http://127.0.0.1:8080/api/v1';
 
@@ -20,6 +20,7 @@ test('admin searches real user and part records and logs out', async ({ page, re
     sessionStorage.setItem('e2e.initialized', '1');
   }, token);
   await page.goto('/');
+  await expect(page).toHaveURL(/\/parts$/, { timeout: 60_000 });
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toBeVisible({ timeout: 60_000 });
   await page.getByRole('link', { name: 'Admin', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Admin tools' })).toBeVisible();
@@ -36,9 +37,13 @@ test('admin searches real user and part records and logs out', async ({ page, re
   await expect(page.getByText('Price not available', { exact: true })).toBeVisible();
   const partAccessibility = await new AxeBuilder({ page }).analyze();
   expect(partAccessibility.violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')).toEqual([]);
-  await page.getByRole('button', { name: 'Log out', exact: true }).click();
+  // Log out from the current admin page; signed-in users have no Home tab.
+  const logout = page.getByRole('button', { name: 'Log out', exact: true }).filter({ visible: true });
+  await expect(logout).toBeVisible();
+  await logout.click({ timeout: 10_000 });
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('button', { name: 'Sign in with GitHub' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in with GitHub', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('buildapc.appJwt'))).toBeNull();
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/$/);
@@ -52,14 +57,14 @@ test('Admin navigation is hidden for regular users on Parts and Profile', async 
   await page.addInitScript((value) => sessionStorage.setItem('buildapc.appJwt', value), token);
 
   await page.goto('/');
+  await expect(page).toHaveURL(/\/parts$/, { timeout: 60_000 });
   await expect(page.getByRole('link', { name: 'Profile', exact: true })).toBeVisible({ timeout: 60_000 });
-  await expect(page).toHaveURL(/\/parts$/);
   await expect(page.locator('a[href="/admin"]')).toBeHidden();
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Profile', exact: true }).click();
   await expect(page).toHaveURL(/\/profile$/);
-  await expect(page.getByText('e2e-user@example.test')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('e2e-user@example.test', { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('a[href="/admin"]')).toBeHidden();
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
 });

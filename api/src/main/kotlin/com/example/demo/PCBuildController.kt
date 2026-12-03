@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -29,6 +30,11 @@ class PCBuildController(
     private val partRepository: CatalogPartRepository,
     private val compatibilityService: BuildCompatibilityService,
 ) {
+    /** Previews rules against the current unsaved selection without writing build data. */
+    @PostMapping("/compatibility/preview", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun previewCompatibility(@RequestBody request: CompatibilityPreviewRequest): BuildCompatibilityResponse =
+        compatibilityService.preview(request.parts)
+
     @GetMapping
     @Transactional(readOnly = true)
     /** Handles get My Builds. */
@@ -114,6 +120,20 @@ class PCBuildController(
         return build.toBuildDetailResponse()
     }
 
+    /** Changes only an owned build's budget; null clears it without replacing names or parts. */
+    @PatchMapping("/{id}", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    @Transactional
+    fun updateBudget(
+        authentication: Authentication,
+        @PathVariable id: UUID,
+        @RequestBody request: BuildBudgetPatchRequest,
+    ): BuildDetailResponse {
+        val build = ownedBuild(id, authentication.userId())
+        validateBudget(request.budget)
+        build.budget = request.budget
+        return build.toBuildDetailResponse()
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
@@ -155,7 +175,7 @@ class PCBuildController(
 
     /** Rejects negative budgets and values exceeding the database precision. */
     private fun validateBudget(budget: BigDecimal?) {
-        if (budget != null && (budget.signum() < 0 || budget.scale().coerceAtLeast(0) > 2 || budget.precision() - budget.scale().coerceAtLeast(0) > 8)) {
+        if (budget != null && (budget.signum() < 0 || budget.scale().coerceAtLeast(0) > 2 || budget.precision() - budget.scale() > 8)) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Budget must be nonnegative and have at most 8 whole digits and 2 decimal places.")
         }
     }
@@ -176,6 +196,11 @@ data class CreateBuildRequest(
 )
 
 data class BuildPartWriteRequest(val partId: UUID, val quantity: Int?)
+
+/** A required budget member distinguishes an explicit clear from an empty PATCH request. */
+data class BuildBudgetPatchRequest(
+    @param:JsonProperty(value = "budget", required = true) val budget: BigDecimal?,
+)
 
 data class PcBuildPage(
     val content: List<BuildResponse>,
@@ -227,3 +252,6 @@ data class BuildPartResponse(
     @get:JsonProperty("created_at") val createdAt: Instant,
     val quantity: Int,
 )
+
+/** Current catalog selections to evaluate, independent of saved build identity. */
+data class CompatibilityPreviewRequest(val parts: List<BuildPartWriteRequest>)

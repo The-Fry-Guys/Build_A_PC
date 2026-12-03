@@ -11,6 +11,7 @@ import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
@@ -53,6 +54,13 @@ class MeController(
         val updatedUser = accountService.updateProfile(user.id!!, request)
         return ResponseEntity.ok().body(AuthUserResponse.from(updatedUser))
     }
+
+    /** Changes only the signed-in user's display name, retaining PUT for existing clients. */
+    @PatchMapping(consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun patchProfile(
+        @Parameter(hidden = true) @AuthenticationPrincipal jwt: Jwt,
+        @RequestBody request: ProfileUpdateRequest,
+    ): ResponseEntity<AuthUserResponse> = updateProfile(jwt, request)
 
     /** Deletes the user's account and all associated data. */
     @DeleteMapping

@@ -4,18 +4,22 @@ info:
   description: >-
     API for managing PC builds, part compatibility, and user accounts across web and Android.
     Implemented operations include GET /, GET /actuator/health, POST /auth/github,
-    GET /me, GET /parts, GET /parts/price-range, GET /parts/{id}, POST /parts, PUT and DELETE
+    POST /auth/google, GET, PUT, PATCH and DELETE /me, GET /parts, GET /parts/price-range,
+    GET /parts/{id}, POST /parts, PUT and DELETE
     /parts/{id}, GET /admin/users, PUT and DELETE /admin/users/{id},
-    GET /builds, POST /builds, GET /builds/{id}, PUT /builds/{id}, DELETE /builds/{id}, and
-    GET /builds/{id}/compatibility.
+    GET /builds, POST /builds, GET /builds/{id}, PUT /builds/{id}, PATCH /builds/{id}, DELETE /builds/{id},
+    GET /builds/community, GET and POST /builds/{id}/reviews,
+    DELETE /builds/{id}/reviews/{reviewId}, GET /builds/{id}/compatibility, and
+    POST /builds/compatibility/preview.
     Catalog, user, and build lists support search or pagination as documented.
-    Other operations marked planned describe the planned API contract.
     Versioned API responses use application/json and errors use application/problem+json.
+    Application responses include a server-generated X-Request-ID header matching the
+    completion log. Query strings, credentials and request bodies are not included in that log.
     Database readiness is exposed by Spring Boot Actuator at /actuator/health using
     application/vnd.spring-boot.actuator.v3+json.
     Routing errors return HTTP 404 or HTTP 405 Problem Details; 405 includes an Allow header.
-    Authentication and role checks can return 401 or 403 before routing, including
-    for planned operations. An invalid Bearer token can produce 401 even on public routes.
+    Authentication and role checks can return 401 or 403 before routing.
+    An invalid Bearer token can produce 401 even on public routes.
   version: 1.0.0
 
 servers:
@@ -23,6 +27,13 @@ servers:
     description: Base API routing
 
 components:
+  headers:
+    RequestId:
+      description: Server-generated request UUID used to find the corresponding application log. Also exposed to allowed browser origins.
+      schema:
+        type: string
+        format: uuid
+
   securitySchemes:
     bearerAuth:
       type: http
@@ -115,7 +126,7 @@ components:
 
     User:
       type: object
-      description: Public account fields returned by GitHub/Google login, GET /me, and admin user search.
+      description: Public account fields returned by GitHub/Google login, GET, PUT and PATCH /me, and admin user search.
       required: [id, email, display_name, role, created_at]
       properties:
         id:
@@ -237,6 +248,15 @@ components:
           description: Nonblank critique or suggestion for the build.
 
 
+    ProfileUpdateRequest:
+      type: object
+      description: Updates only the signed-in user's display name. Email, role, and provider identities are not changed.
+      required: [displayName]
+      properties:
+        displayName:
+          type: string
+          example: Alex Builder
+
     AdminUserUpdateRequest:
       type: object
       description: Editable account profile fields. The account role is intentionally not editable through this API.
@@ -298,6 +318,19 @@ components:
           minimum: 0
           maximum: 99999999.99
           multipleOf: 0.01
+
+    BuildBudgetPatchRequest:
+      type: object
+      description: Changes only the budget. The budget member is required; null explicitly clears the spending limit.
+      required: [budget]
+      properties:
+        budget:
+          type: number
+          minimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+          nullable: true
+          example: 500
 
     BuildWriteRequest:
       type: object
@@ -444,6 +477,24 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    CompatibilityPreviewRequest:
+      type: object
+      required: [parts]
+      properties:
+        parts:
+          type: array
+          description: Unique catalog part IDs and positive quantities; an empty draft is allowed.
+          items:
+            type: object
+            required: [partId, quantity]
+            properties:
+              partId:
+                type: string
+                format: uuid
+              quantity:
+                type: integer
+                minimum: 1
 
     BuildCompatibility:
       type: object
@@ -739,6 +790,8 @@ components:
     Unauthorized:
       description: Missing or invalid JWT, or the token does not identify an available account.
       headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
         WWW-Authenticate:
           description: Bearer challenge on Spring Security authentication failures.
           schema:
@@ -773,13 +826,16 @@ components:
           schema:
             $ref: '#/components/schemas/ProblemDetail'
     UnsupportedMediaType:
-      description: Request content type is not supported; login endpoints require application/json.
+      description: Request content type is not supported; JSON request endpoints require application/json.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetail'
     InternalServerError:
       description: An unexpected server error occurred.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
       content:
         application/problem+json:
           schema:
@@ -814,6 +870,9 @@ paths:
       responses:
         '200':
           description: The application and configured database are healthy.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
           content:
             application/vnd.spring-boot.actuator.v3+json:
               schema:
@@ -825,6 +884,9 @@ paths:
                     enum: [UP]
         '503':
           description: The application or configured database is unhealthy.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
           content:
             application/vnd.spring-boot.actuator.v3+json:
               schema:
@@ -953,26 +1015,88 @@ paths:
           $ref: '#/components/responses/NotAcceptable'
         '500':
           $ref: '#/components/responses/InternalServerError'
-  /users/me:
     put:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [ Users ]
-      summary: Planned - Update user profile
+      summary: Update the signed-in user's display name
+      description: >-
+        Uses the app JWT subject to load the current account and updates its display name.
+        The request uses displayName; the returned User uses display_name.
+        Missing or null displayName and malformed request bodies return 400.
+        Blank names are currently accepted. A missing account returns 401; an account
+        removed between authentication and the update can return 404.
       security:
         - bearerAuth: [ ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
       responses:
         '200':
-          description: Profile updated
+          description: Updated account profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    patch:
+      x-implementation-status: implemented
+      tags: [ Users ]
+      summary: Partially update the signed-in user's profile
+      description: >-
+        Uses the app JWT subject to load the current account and updates its display name.
+        The request uses displayName; the returned User uses display_name.
+        Missing or null displayName and malformed request bodies return 400.
+        Blank names are currently accepted. A missing account returns 401; an account
+        removed between authentication and the update can return 404.
+      security:
+        - bearerAuth: [ ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
+      responses:
+        '200':
+          description: Updated account profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [ Users ]
-      summary: Planned - Delete user account
+      summary: Delete the signed-in user's account and associated data
+      description: >-
+        Uses the app JWT subject to identify the account. Deletes its provider
+        identities, authored reviews, builds and associated build data, and the account
+        itself in a transaction. A missing or unavailable account returns 401.
       security:
         - bearerAuth: [ ]
       responses:
@@ -980,6 +1104,8 @@ paths:
           description: Account deleted successfully
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -1280,7 +1406,7 @@ paths:
     get:
       x-implementation-status: implemented
       tags: [ Builds ]
-      summary: Planned - Retrieve a specific build
+      summary: Retrieve a specific build
       security:
         - bearerAuth: [ ]
       parameters:
@@ -1345,6 +1471,52 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+    patch:
+      x-implementation-status: implemented
+      tags: [ Builds ]
+      summary: Update only an owned build's budget
+      description: >-
+        Requires ownership. Changes only budget, preserving the saved name, parts,
+        quantities and creation time. The budget member is required; null clears it.
+        Values must be nonnegative with at most 8 whole digits and 2 fractional digits.
+        An existing build owned by another user returns 403; a missing build returns 404.
+      security:
+        - bearerAuth: [ ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuildBudgetPatchRequest'
+      responses:
+        '200':
+          description: Build details with the updated budget
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   /builds/{id}/compatibility:
     get:
       x-implementation-status: implemented
@@ -1384,9 +1556,37 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /builds/compatibility/preview:
+    post:
+      x-implementation-status: implemented
+      tags: [Builds]
+      summary: Preview compatibility of unsaved catalog selections
+      description: Reuses saved-build rules and suggestions without creating or updating builds. Conflicts do not prevent saving drafts.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompatibilityPreviewRequest'
+      responses:
+        '200':
+          description: Current selection compatibility, warnings, and missing catalog evidence
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildCompatibility'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   /builds/community:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [ Social ]
       summary: Browse and search community PC builds
       description: >-
@@ -1419,7 +1619,7 @@ paths:
 
   /builds/{id}/reviews:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [ Social ]
       summary: List reviews and ratings for a PC build
       description: Returns paginated comments and 1-10 ratings for the specified build, newest first.
@@ -1450,7 +1650,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [ Social ]
       summary: Post a critique and 1-10 rating on a PC build
       description: >-
@@ -1487,42 +1687,42 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-    /builds/{id}/reviews/{reviewId}:
-      delete:
-        x-implementation-status: planned
-        tags: [ Social ]
-        summary: Delete a build review
-        description: >-
-          Deletes a review. Requires ownership (the review author) or an ADMIN role;
-          attempting to delete another user's review returns 403.
-        security:
-          - bearerAuth: [ ]
-        parameters:
-          - name: id
-            in: path
-            required: true
-            schema:
-              type: string
-              format: uuid
-          - name: reviewId
-            in: path
-            required: true
-            schema:
-              type: string
-              format: uuid
-        responses:
-          '204':
-            description: Review deleted; no response body
-          '400':
-            $ref: '#/components/responses/BadRequest'
-          '401':
-            $ref: '#/components/responses/Unauthorized'
-          '403':
-            $ref: '#/components/responses/Forbidden'
-          '404':
-            $ref: '#/components/responses/NotFound'
-          '500':
-            $ref: '#/components/responses/InternalServerError'
+  /builds/{id}/reviews/{reviewId}:
+    delete:
+      x-implementation-status: implemented
+      tags: [ Social ]
+      summary: Delete a build review
+      description: >-
+        Deletes a review. Requires ownership (the review author) or an ADMIN role;
+        attempting to delete another user's review returns 403.
+      security:
+        - bearerAuth: [ ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: reviewId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Review deleted; no response body
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 
   /admin/users:
     get:

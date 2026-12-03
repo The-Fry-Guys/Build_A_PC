@@ -36,6 +36,7 @@ class ApiErrorContractTests @Autowired constructor(private val mvc: MockMvc) {
             .thenThrow(DataAccessResourceFailureException("private database connection information"))
         mvc.get("/api/v1/parts").andExpect {
             status { isInternalServerError() }
+            header { exists("X-Request-ID") }
             content { contentTypeCompatibleWith("application/problem+json") }
             jsonPath("$.type") { value("about:blank") }
             jsonPath("$.title") { value("Internal Server Error") }

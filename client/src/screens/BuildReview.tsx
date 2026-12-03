@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     ActivityIndicator,
     FlatList,
@@ -29,39 +30,22 @@ const RATINGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const MAX_COMMENT_LENGTH = 1000;
 
 export default function BuildReviews({buildId, buildName, author, currentUser,}: BuildReviewsProps) {
-    const [reviews, setReviews] = useState<BuildReview[]>([]);
+    const queryClient = useQueryClient();
     const [page, setPage] = useState(0);
-    const [totalPages, setTotalPages] = useState(0);
-    const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [rating, setRating] = useState<number>(8);
     const [comment, setComment] = useState('');
 
-    /** Fetches a single page of reviews for the current build. */
-    const loadReviews = useCallback(
-        async (pageNum: number, signal?: AbortSignal) => {
-            setLoading(true);
-            setError(null);
-            try {
-                const res = await getBuildReviews(buildId, { page: pageNum, size: 10, signal });
-                setReviews(res.content);
-                setTotalPages(res.totalPages);
-            } catch (err) {
-                if (signal?.aborted) return;
-                setError(err instanceof ApiError ? err.message : 'Failed to load reviews.');
-            } finally {
-                if (!signal?.aborted) setLoading(false);
-            }
-        },
-        [buildId],
-    );
-
-    useEffect(() => {
-        const controller = new AbortController();
-        loadReviews(page, controller.signal);
-        return () => controller.abort();
-    }, [page, loadReviews]);
+    const queryKey = ['build-reviews', currentUser?.id, buildId, page];
+    const reviewsQuery = useQuery({
+        queryKey,
+        queryFn: ({ signal }) => getBuildReviews(buildId, { page, size: 10, signal }),
+    });
+    const reviews = reviewsQuery.data?.content ?? [];
+    const totalPages = reviewsQuery.data?.totalPages ?? 0;
+    const loading = reviewsQuery.isPending;
+    const displayedError = error ?? reviewsQuery.error?.message;
 
     /** Validates and submits a new 1–10 rating and comment, prepending it to the list. */
     const handleSubmit = async () => {
@@ -75,7 +59,8 @@ export default function BuildReviews({buildId, buildName, author, currentUser,}:
         setError(null);
         try {
             const created = await createBuildReview(buildId, { rating, comment: trimmed });
-            setReviews((prev) => [created, ...prev]);
+            queryClient.setQueryData<Awaited<ReturnType<typeof getBuildReviews>>>(queryKey,
+                (previous) => previous ? { ...previous, content: [created, ...previous.content] } : previous);
             setComment('');
             setRating(8);
         } catch (err) {
@@ -90,7 +75,8 @@ export default function BuildReviews({buildId, buildName, author, currentUser,}:
         setError(null);
         try {
             await deleteBuildReview(buildId, reviewId);
-            setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+            queryClient.setQueryData<Awaited<ReturnType<typeof getBuildReviews>>>(queryKey,
+                (previous) => previous ? { ...previous, content: previous.content.filter((r) => r.id !== reviewId) } : previous);
         } catch (err) {
             setError(err instanceof ApiError ? err.message : 'Failed to delete review.');
         }
@@ -106,7 +92,7 @@ export default function BuildReviews({buildId, buildName, author, currentUser,}:
             <Text style = {styles.title}> {buildName ?? 'Build Reviews'} </Text>
             {author && <Text style = {styles.subtitle}> Built by {author} </Text>}
 
-            {error && <Text style = {styles.errorText}> {error} </Text>}
+            {displayedError && <Text style = {styles.errorText}> {displayedError} </Text>}
 
             {currentUser ? (
                 <View style = {styles.form}>

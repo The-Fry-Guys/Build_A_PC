@@ -15,6 +15,17 @@ class CompatibilitySnapshotRepository(private val jdbc: JdbcTemplate) {
         buildId,
     )
 
+    /** Loads unsaved selections using the same specification joins as saved builds. */
+    fun findForSelections(parts: List<BuildPartWriteRequest>): List<CompatibilityPartSnapshot> {
+        if (parts.isEmpty()) return emptyList()
+        val values = parts.joinToString(", ") { "(?::uuid, ?::integer)" }
+        val query = BUILD_PARTS_QUERY
+            .replace("FROM public.build_parts selection", "FROM (VALUES $values) AS selection(catalog_part_id, quantity)")
+            .replace("WHERE selection.build_id = ?", "")
+        val arguments = parts.flatMap { listOf<Any>(it.partId, requireNotNull(it.quantity)) }.toTypedArray()
+        return jdbc.query(query, { resultSet, _ -> resultSet.toSnapshot() }, *arguments)
+    }
+
     /** Returns processors that match a motherboard socket. */
     fun findCpuSuggestions(socket: String): List<CompatiblePartSuggestion> = jdbc.query(
         """

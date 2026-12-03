@@ -30,7 +30,7 @@ export default function AppTabs() {
           <TabTrigger name="parts" href={'/parts' as Href} asChild>
             <TabButton>Parts</TabButton>
           </TabTrigger>
-          <TabTrigger name="alex-pc" href={'/alex-pc' as Href} asChild>
+          <TabTrigger name="my-build" href={'/my-build' as Href} asChild>
             <TabButton hidden={!user}>My Build</TabButton>
           </TabTrigger>
           <TabTrigger name="builds" href={'/builds' as Href} asChild>
