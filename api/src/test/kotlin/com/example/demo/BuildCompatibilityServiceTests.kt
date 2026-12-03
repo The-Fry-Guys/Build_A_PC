@@ -59,7 +59,7 @@ class BuildCompatibilityServiceTests {
     fun `quantity-aware checks total RAM drives and fans across the build`() {
         val motherboard = part(
             "motherboard", "Board", motherboardMemorySlots = 2, motherboardMaxMemoryGb = 64,
-            memoryType = "DDR5", motherboardM2Slots = 1, motherboardFanHeaders = 2,
+            motherboardMemoryType = "DDR5", motherboardM2Slots = 1, motherboardFanHeaders = 2,
         )
         val memory = part("memory", "Two-DIMM kit", quantity = 2, memoryType = "DDR5", memoryModulesPerKit = 2, memoryCapacityGbPerKit = 16)
         val drive = part("internal-hard-drive", "NVMe", quantity = 2, storageInterface = "NVMe")
@@ -79,8 +79,8 @@ class BuildCompatibilityServiceTests {
     /** Verifies PSU headroom is an estimated recommendation separate from connector compatibility. */
     fun `PSU headroom is an estimated recommendation separate from connector compatibility`() {
         val cpu = part("cpu", "CPU", cpuTdpWatts = 100)
-        val gpu = part("video-card", "GPU", gpuPowerDrawWatts = 300, gpuRequiredPciePowerConnectors = 1)
-        val psu = part("power-supply", "400W PSU", psuWattage = 400, psuPciePowerConnectors = 2)
+        val gpu = part("video-card", "GPU", gpuPowerDrawWatts = 300, gpuPowerConnectors = "8-pin")
+        val psu = part("power-supply", "400W PSU", psuWattage = 400, psuPcie8PinCount = 2)
         val result = evaluate(listOf(cpu, gpu, psu))
         val estimate = result.checks.single { it.code == "PSU_HEADROOM_ESTIMATE" }
         val connectors = result.checks.single { it.code == "GPU_POWER_CONNECTORS" }
@@ -97,8 +97,8 @@ class BuildCompatibilityServiceTests {
     @Test
     /** Verifies insufficient GPU PCIe connectors are a confirmed hard conflict. */
     fun `insufficient GPU PCIe connectors are a confirmed hard conflict`() {
-        val gpu = part("video-card", "GPU", quantity = 2, gpuRequiredPciePowerConnectors = 1)
-        val psu = part("power-supply", "PSU", psuPciePowerConnectors = 1)
+        val gpu = part("video-card", "GPU", quantity = 2, gpuPowerConnectors = "8-pin")
+        val psu = part("power-supply", "PSU", psuPcie8PinCount = 1)
         val result = evaluate(listOf(gpu, psu))
         val connectors = result.checks.single { it.code == "GPU_POWER_CONNECTORS_INSUFFICIENT" }
 
@@ -106,7 +106,7 @@ class BuildCompatibilityServiceTests {
         assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, connectors.outcome)
         assertEquals(CompatibilityImpact.HARD_CONFLICT, connectors.impact)
         assertEquals(CompatibilityBasis.VERIFIED_CATALOG, connectors.basis)
-        assertTrue(connectors.comparedSpecifications.any { it.value.contains("quantity 2 = 2") })
+        assertTrue(connectors.comparedSpecifications.any { it.value.contains("quantity 2") })
     }
 
     /** Confirms a fully specified compatible build is green and keeps modularity as a descriptive fact. */
@@ -114,18 +114,58 @@ class BuildCompatibilityServiceTests {
     /** Verifies fully specified compatible selection is green and PSU modularity remains a fact. */
     fun `fully specified compatible selection is green and PSU modularity remains a fact`() {
         val cpu = part("cpu", "CPU", cpuSocket = "AM5", cpuTdpWatts = 100)
-        val motherboard = part("motherboard", "Board", motherboardSocket = "AM5", motherboardMemorySlots = 4, motherboardMaxMemoryGb = 128, memoryType = "DDR5", motherboardM2Slots = 2, motherboardUsb3Headers = 1, motherboardUsbCHeaders = 1, motherboardFormFactor = "ATX")
-        val memory = part("memory", "RAM", memoryType = "DDR5", memoryModulesPerKit = 2, memoryCapacityGbPerKit = 32)
-        val drive = part("internal-hard-drive", "NVMe", storageInterface = "NVMe")
-        val gpu = part("video-card", "GPU", gpuLengthMm = 280, gpuPowerDrawWatts = 200, gpuRequiredPciePowerConnectors = 1)
-        val psu = part("power-supply", "PSU", psuWattage = 500, psuModularity = "Full", psuFormFactor = "ATX", psuPciePowerConnectors = 2)
-        val casePart = part("case", "Case", caseMaxGpuLengthMm = 300, caseSupportedMotherboardFormFactors = "ATX,Micro ATX", caseSupportedPsuFormFactors = "ATX", caseUsb3HeaderRequirements = 1, caseUsbCHeaderRequirements = 1)
+        val motherboard = part("motherboard", "Board", motherboardSocket = "AM5", motherboardMemorySlots = 4, motherboardMaxMemoryGb = 128, motherboardMemoryType = "DDR5", motherboardMinMemorySpeedMtS = 4800, motherboardMaxMemorySpeedMtS = 6400, motherboardM2Slots = 2, motherboardM2SupportedSizes = "2280", motherboardM2SupportedInterfaces = "NVMe", motherboardUsb3Headers = 1, motherboardUsbCHeaders = 1, motherboardFormFactor = "ATX")
+        val memory = part("memory", "RAM", memoryType = "DDR5", memoryRatedSpeedMtS = 6000, memoryModulesPerKit = 2, memoryCapacityGbPerKit = 32)
+        val drive = part("internal-hard-drive", "NVMe", storageInterface = "NVMe", storageFormFactor = "M.2 2280")
+        val gpu = part("video-card", "GPU", gpuLengthMm = 280, gpuPowerDrawWatts = 200, gpuPowerConnectors = "8-pin")
+        val psu = part("power-supply", "PSU", psuWattage = 500, psuModularity = "Full", psuFormFactor = "ATX", psuPcie8PinCount = 2)
+        val casePart = part("case", "Case", caseMaxGpuLengthMm = 300, caseSupportedMotherboardFormFactors = "ATX,Micro ATX", caseSupportedPsuFormFactors = "ATX", caseFrontUsb2Ports = 0, caseFrontUsb3TypeAPorts = 2, caseFrontUsbTypeCPorts = 1)
         val result = evaluate(listOf(cpu, motherboard, memory, drive, gpu, psu, casePart))
 
         assertEquals(CompatibilityStatus.GREEN, result.status)
         assertTrue(result.compatible)
         assertTrue(result.checks.all { it.outcome == CompatibilityCheckOutcome.COMPATIBLE })
         assertEquals("Fully modular", result.facts.single().value)
+    }
+
+    /** Verifies M.2 physical/interface conflicts and cooler clearance are confirmed hard failures. */
+    @Test
+    fun `M2 and CPU cooler conflicts are hard compatibility failures`() {
+        val motherboard = part("motherboard", "Board", motherboardM2Slots = 2, motherboardM2SupportedSizes = "2280", motherboardM2SupportedInterfaces = "NVMe")
+        val drive = part("internal-hard-drive", "SATA M.2", storageInterface = "M.2 SATA", storageFormFactor = "M.2 2230")
+        val cpu = part("cpu", "CPU", cpuSocket = "AM5")
+        val cooler = part("cpu-cooler", "Tall air cooler", cpuCoolerSupportedSockets = "AM5", cpuCoolerType = "air", cpuCoolerHeightMm = 170)
+        val casePart = part("case", "Case", caseMaxCpuCoolerHeightMm = 160)
+        val result = evaluate(listOf(motherboard, drive, cpu, cooler, casePart))
+
+        assertEquals(CompatibilityStatus.RED, result.status)
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, result.checks.single { it.code == "M2_SIZE_MISMATCH" }.outcome)
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, result.checks.single { it.code == "M2_INTERFACE_MISMATCH" }.outcome)
+        assertEquals(CompatibilityCheckOutcome.INCOMPATIBLE, result.checks.single { it.code == "CPU_COOLER_HEIGHT_EXCEEDED" }.outcome)
+    }
+
+    /** Verifies front USB capacity uses an explicitly labeled inferred header-to-port conversion. */
+    @Test
+    fun `front USB port shortage is an inferred recommendation`() {
+        val motherboard = part("motherboard", "Board", motherboardUsb3Headers = 1)
+        val casePart = part("case", "Case", caseFrontUsb2Ports = 0, caseFrontUsb3TypeAPorts = 4, caseFrontUsbTypeCPorts = 0)
+        val result = evaluate(listOf(motherboard, casePart))
+        val check = result.checks.single { it.code == "USB3_HEADERS_INSUFFICIENT" }
+
+        assertEquals(CompatibilityStatus.YELLOW, result.status)
+        assertEquals(CompatibilityImpact.RECOMMENDATION, check.impact)
+        assertEquals(CompatibilityBasis.INFERRED, check.basis)
+        assertTrue(check.message.contains("some front I/O ports will be unavailable"))
+    }
+
+    /** Verifies present but unverified catalog data is not reported as verified catalog evidence. */
+    @Test
+    fun `unverified catalog specifications are labeled separately`() {
+        val cpu = part("cpu", "CPU", cpuSocket = "AM5", specificationVerified = false)
+        val motherboard = part("motherboard", "Board", motherboardSocket = "AM5")
+        val result = evaluate(listOf(cpu, motherboard))
+
+        assertEquals(CompatibilityBasis.UNVERIFIED_CATALOG, result.checks.single { it.code == "CPU_SOCKET" }.basis)
     }
 
     /** Evaluates snapshots through the same service path used by the controller. */
@@ -138,25 +178,43 @@ class BuildCompatibilityServiceTests {
 
     /** Creates a catalog snapshot with only the specifications needed by one test. */
     @Suppress("LongParameterList")
-    /** Verifies part. */
     private fun part(
-        category: String, name: String, quantity: Int = 1, cpuSocket: String? = null, cpuTdpWatts: Int? = null,
+        category: String, name: String, quantity: Int = 1, specificationVerified: Boolean = true, cpuSocket: String? = null, cpuTdpWatts: Int? = null,
         motherboardSocket: String? = null, motherboardFormFactor: String? = null, motherboardMemorySlots: Int? = null,
-        motherboardMaxMemoryGb: Int? = null, motherboardFanHeaders: Int? = null, memoryType: String? = null,
+        motherboardMaxMemoryGb: Int? = null, motherboardMemoryType: String? = null, motherboardMinMemorySpeedMtS: Int? = null,
+        motherboardMaxMemorySpeedMtS: Int? = null, motherboardFanHeaders: Int? = null, memoryType: String? = null,
         memoryModulesPerKit: Int? = null, memoryCapacityGbPerKit: Int? = null, motherboardM2Slots: Int? = null,
-        motherboardUsb3Headers: Int? = null, motherboardUsbCHeaders: Int? = null, storageInterface: String? = null,
+        motherboardM2SupportedSizes: String? = null, motherboardM2SupportedInterfaces: String? = null, motherboardUsb2Headers: Int? = null,
+        motherboardUsb3Headers: Int? = null, motherboardUsbCHeaders: Int? = null, memoryRatedSpeedMtS: Int? = null, storageInterface: String? = null,
+        storageFormFactor: String? = null,
         fanHeaderRequirements: Int? = null, psuWattage: Int? = null, psuModularity: String? = null,
-        psuFormFactor: String? = null, psuPciePowerConnectors: Int? = null, gpuLengthMm: Int? = null,
-        gpuPowerDrawWatts: Int? = null, gpuRequiredPciePowerConnectors: Int? = null, caseMaxGpuLengthMm: Int? = null,
+        psuFormFactor: String? = null, psuPcie8PinCount: Int? = null, psuPcie12VhpwrCount: Int? = null, psuPcie12V2x6Count: Int? = null,
+        gpuLengthMm: Int? = null, gpuPowerDrawWatts: Int? = null, gpuPowerConnectors: String? = null, caseMaxGpuLengthMm: Int? = null,
         caseSupportedMotherboardFormFactors: String? = null, caseSupportedPsuFormFactors: String? = null,
-        caseUsb3HeaderRequirements: Int? = null, caseUsbCHeaderRequirements: Int? = null,
+        caseFrontUsb2Ports: Int? = null, caseFrontUsb3TypeAPorts: Int? = null, caseFrontUsbTypeCPorts: Int? = null,
+        cpuCoolerSupportedSockets: String? = null, cpuCoolerType: String? = null, cpuCoolerHeightMm: Int? = null,
+        cpuCoolerRadiatorSizeMm: Int? = null, caseMaxCpuCoolerHeightMm: Int? = null, caseSupportedRadiatorSizesMm: String? = null,
     ) = CompatibilityPartSnapshot(
-        UUID.randomUUID(), category, name, quantity, cpuSocket, cpuTdpWatts, motherboardSocket,
-        motherboardFormFactor, motherboardMemorySlots, motherboardMaxMemoryGb, motherboardFanHeaders,
-        memoryType, memoryModulesPerKit, memoryCapacityGbPerKit, motherboardM2Slots, null,
-        motherboardUsb3Headers, motherboardUsbCHeaders, storageInterface, null, fanHeaderRequirements,
-        psuWattage, psuModularity, psuFormFactor, psuPciePowerConnectors, gpuLengthMm, gpuPowerDrawWatts,
-        gpuRequiredPciePowerConnectors, caseMaxGpuLengthMm, caseSupportedMotherboardFormFactors,
-        caseSupportedPsuFormFactors, caseUsb3HeaderRequirements, caseUsbCHeaderRequirements,
+        partId = UUID.randomUUID(), category = category, name = name, quantity = quantity, specificationVerified = specificationVerified,
+        cpuSocket = cpuSocket, cpuTdpWatts = cpuTdpWatts, motherboardSocket = motherboardSocket,
+        motherboardFormFactor = motherboardFormFactor, motherboardMemorySlots = motherboardMemorySlots,
+        motherboardMaxMemoryGb = motherboardMaxMemoryGb, motherboardMemoryType = motherboardMemoryType,
+        motherboardMinMemorySpeedMtS = motherboardMinMemorySpeedMtS, motherboardMaxMemorySpeedMtS = motherboardMaxMemorySpeedMtS,
+        motherboardFanHeaders = motherboardFanHeaders, memoryType = memoryType, memoryModulesPerKit = memoryModulesPerKit,
+        memoryCapacityGbPerKit = memoryCapacityGbPerKit, motherboardM2Slots = motherboardM2Slots,
+        motherboardM2SupportedSizes = motherboardM2SupportedSizes, motherboardM2SupportedInterfaces = motherboardM2SupportedInterfaces,
+        motherboardUsb2Headers = motherboardUsb2Headers, motherboardUsb3Headers = motherboardUsb3Headers,
+        motherboardUsbCHeaders = motherboardUsbCHeaders, memoryRatedSpeedMtS = memoryRatedSpeedMtS,
+        storageInterface = storageInterface, storageFormFactor = storageFormFactor, fanHeaderRequirements = fanHeaderRequirements,
+        psuWattage = psuWattage, psuModularity = psuModularity, psuFormFactor = psuFormFactor,
+        psuPcie8PinCount = psuPcie8PinCount, psuPcie12VhpwrCount = psuPcie12VhpwrCount,
+        psuPcie12V2x6Count = psuPcie12V2x6Count, gpuLengthMm = gpuLengthMm,
+        gpuPowerDrawWatts = gpuPowerDrawWatts, gpuPowerConnectors = gpuPowerConnectors,
+        caseMaxGpuLengthMm = caseMaxGpuLengthMm, caseSupportedMotherboardFormFactors = caseSupportedMotherboardFormFactors,
+        caseSupportedPsuFormFactors = caseSupportedPsuFormFactors, caseFrontUsb2Ports = caseFrontUsb2Ports,
+        caseFrontUsb3TypeAPorts = caseFrontUsb3TypeAPorts, caseFrontUsbTypeCPorts = caseFrontUsbTypeCPorts,
+        cpuCoolerSupportedSockets = cpuCoolerSupportedSockets, cpuCoolerType = cpuCoolerType,
+        cpuCoolerHeightMm = cpuCoolerHeightMm, cpuCoolerRadiatorSizeMm = cpuCoolerRadiatorSizeMm,
+        caseMaxCpuCoolerHeightMm = caseMaxCpuCoolerHeightMm, caseSupportedRadiatorSizesMm = caseSupportedRadiatorSizesMm,
     )
 }

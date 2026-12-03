@@ -15,7 +15,7 @@ enum class CompatibilityCheckOutcome { COMPATIBLE, INCOMPATIBLE, UNKNOWN }
 enum class CompatibilityImpact { HARD_CONFLICT, RECOMMENDATION }
 
 /** States whether a result uses catalog values directly, derived catalog values, or an estimate. */
-enum class CompatibilityBasis { VERIFIED_CATALOG, INCOMPLETE_CATALOG, INFERRED, ESTIMATED }
+enum class CompatibilityBasis { VERIFIED_CATALOG, UNVERIFIED_CATALOG, INCOMPLETE_CATALOG, INFERRED, ESTIMATED }
 
 /** JSON returned to a build owner after evaluating the selected catalog parts. */
 data class BuildCompatibilityResponse(
@@ -73,35 +73,54 @@ data class CompatibilityPartSnapshot(
     val category: String,
     val name: String,
     val quantity: Int,
+    val specificationVerified: Boolean = true,
     val cpuSocket: String? = null,
     val cpuTdpWatts: Int? = null,
     val motherboardSocket: String? = null,
     val motherboardFormFactor: String? = null,
     val motherboardMemorySlots: Int? = null,
     val motherboardMaxMemoryGb: Int? = null,
+    val motherboardMemoryType: String? = null,
+    val motherboardMinMemorySpeedMtS: Int? = null,
+    val motherboardMaxMemorySpeedMtS: Int? = null,
     val motherboardFanHeaders: Int? = null,
     val memoryType: String? = null,
     val memoryModulesPerKit: Int? = null,
     val memoryCapacityGbPerKit: Int? = null,
     val motherboardM2Slots: Int? = null,
+    val motherboardM2SupportedSizes: String? = null,
+    val motherboardM2SupportedInterfaces: String? = null,
     val motherboardSataPorts: Int? = null,
+    val motherboardUsb2Headers: Int? = null,
     val motherboardUsb3Headers: Int? = null,
     val motherboardUsbCHeaders: Int? = null,
+    val memoryRatedSpeedMtS: Int? = null,
     val storageInterface: String? = null,
     val storageFormFactor: String? = null,
     val fanHeaderRequirements: Int? = null,
     val psuWattage: Int? = null,
     val psuModularity: String? = null,
     val psuFormFactor: String? = null,
-    val psuPciePowerConnectors: Int? = null,
+    val psuEps8PinCount: Int? = null,
+    val psuPcie8PinCount: Int? = null,
+    val psuPcie12VhpwrCount: Int? = null,
+    val psuPcie12V2x6Count: Int? = null,
     val gpuLengthMm: Int? = null,
     val gpuPowerDrawWatts: Int? = null,
-    val gpuRequiredPciePowerConnectors: Int? = null,
+    val gpuPowerConnectors: String? = null,
+    val gpuRecommendedPsuWatts: Int? = null,
     val caseMaxGpuLengthMm: Int? = null,
     val caseSupportedMotherboardFormFactors: String? = null,
     val caseSupportedPsuFormFactors: String? = null,
-    val caseUsb3HeaderRequirements: Int? = null,
-    val caseUsbCHeaderRequirements: Int? = null,
+    val caseMaxCpuCoolerHeightMm: Int? = null,
+    val caseSupportedRadiatorSizesMm: String? = null,
+    val caseFrontUsb2Ports: Int? = null,
+    val caseFrontUsb3TypeAPorts: Int? = null,
+    val caseFrontUsbTypeCPorts: Int? = null,
+    val cpuCoolerSupportedSockets: String? = null,
+    val cpuCoolerType: String? = null,
+    val cpuCoolerHeightMm: Int? = null,
+    val cpuCoolerRadiatorSizeMm: Int? = null,
 )
 
 /** Pure rule evaluator. Database lookup and catalog suggestions stay outside this class. */
@@ -115,6 +134,7 @@ class CompatibilityEvaluator {
         checks += memoryChecks(parts)
         checks += storageChecks(parts)
         checks += caseChecks(parts)
+        checks += cpuCoolerChecks(parts)
         checks += frontIoChecks(parts)
         checks += fanHeaderChecks(parts)
         checks += psuFormFactorChecks(parts)
@@ -155,17 +175,29 @@ class CompatibilityEvaluator {
         val motherboard = parts.singleSelected("motherboard") ?: return emptyList()
         val memory = parts.inCategory("memory")
         if (memory.isEmpty()) return emptyList()
-        return listOf(memoryTypeCheck(memory, motherboard), memorySlotCheck(memory, motherboard), memoryCapacityCheck(memory, motherboard))
+        return listOf(memoryTypeCheck(memory, motherboard), memorySpeedCheck(memory, motherboard), memorySlotCheck(memory, motherboard), memoryCapacityCheck(memory, motherboard))
     }
 
     /** Compares every selected RAM kit's generation with motherboard support. */
     private fun memoryTypeCheck(memory: List<CompatibilityPartSnapshot>, motherboard: CompatibilityPartSnapshot): CompatibilityCheck {
-        val specs = listOfNotNull(motherboard.memoryType.normalized()?.let { motherboard.spec("Supported RAM type", motherboard.memoryType!!) }) + memory.mapNotNull { it.memoryType.normalized()?.let { _ -> it.spec("RAM type", it.memoryType!!) } }
-        val missing = listOfNotNull(if (motherboard.memoryType.normalized() == null) motherboard.missing("Supported RAM type") else null) + memory.filter { it.memoryType.normalized() == null }.map { it.missing("RAM type") }
+        val specs = listOfNotNull(motherboard.motherboardMemoryType.normalized()?.let { motherboard.spec("Supported RAM type", motherboard.motherboardMemoryType!!) }) + memory.mapNotNull { it.memoryType.normalized()?.let { _ -> it.spec("RAM type", it.memoryType!!) } }
+        val missing = listOfNotNull(if (motherboard.motherboardMemoryType.normalized() == null) motherboard.missing("Supported RAM type") else null) + memory.filter { it.memoryType.normalized() == null }.map { it.missing("RAM type") }
         if (missing.isNotEmpty()) return unknown("MEMORY_TYPE", CompatibilityImpact.HARD_CONFLICT, "Cannot verify RAM generation because ${missing.describe()} is missing from the catalog.", memory + motherboard, specs, missing)
-        val unsupported = memory.filter { it.memoryType.normalized() != motherboard.memoryType.normalized() }
-        return if (unsupported.isNotEmpty()) incompatible("MEMORY_TYPE_MISMATCH", CompatibilityImpact.HARD_CONFLICT, "${partNames(unsupported)} does not match ${motherboard.name}'s supported ${motherboard.memoryType} memory.", memory + motherboard, specs)
-        else compatible("MEMORY_TYPE", "Selected RAM matches ${motherboard.name}'s ${motherboard.memoryType} memory support.", memory + motherboard, specs)
+        val unsupported = memory.filter { it.memoryType.normalized() != motherboard.motherboardMemoryType.normalized() }
+        return if (unsupported.isNotEmpty()) incompatible("MEMORY_TYPE_MISMATCH", CompatibilityImpact.HARD_CONFLICT, "${partNames(unsupported)} does not match ${motherboard.name}'s supported ${motherboard.motherboardMemoryType} memory.", memory + motherboard, specs)
+        else compatible("MEMORY_TYPE", "Selected RAM matches ${motherboard.name}'s ${motherboard.motherboardMemoryType} memory support.", memory + motherboard, specs)
+    }
+
+    /** Checks whether each RAM kit's rated speed falls within the board's advertised range. */
+    private fun memorySpeedCheck(memory: List<CompatibilityPartSnapshot>, motherboard: CompatibilityPartSnapshot): CompatibilityCheck {
+        val specs = memory.mapNotNull { it.memoryRatedSpeedMtS?.let { speed -> it.spec("RAM rated speed", "$speed MT/s") } } +
+            listOfNotNull(motherboard.motherboardMinMemorySpeedMtS?.let { motherboard.spec("Motherboard minimum RAM speed", "$it MT/s") }, motherboard.motherboardMaxMemorySpeedMtS?.let { motherboard.spec("Motherboard maximum RAM speed", "$it MT/s") })
+        val missing = memory.filter { it.memoryRatedSpeedMtS == null }.map { it.missing("RAM rated speed") } +
+            listOfNotNull(if (motherboard.motherboardMinMemorySpeedMtS == null) motherboard.missing("Motherboard minimum RAM speed") else null, if (motherboard.motherboardMaxMemorySpeedMtS == null) motherboard.missing("Motherboard maximum RAM speed") else null)
+        if (missing.isNotEmpty()) return unknown("MEMORY_SPEED", CompatibilityImpact.RECOMMENDATION, "Cannot assess RAM speed because ${missing.describe()} is missing from the catalog.", memory + motherboard, specs, missing)
+        val unsupported = memory.filter { it.memoryRatedSpeedMtS!! !in motherboard.motherboardMinMemorySpeedMtS!!..motherboard.motherboardMaxMemorySpeedMtS!! }
+        return if (unsupported.isNotEmpty()) incompatible("MEMORY_SPEED_OUTSIDE_RANGE", CompatibilityImpact.RECOMMENDATION, "${partNames(unsupported)} is rated outside ${motherboard.name}'s advertised ${motherboard.motherboardMinMemorySpeedMtS}-${motherboard.motherboardMaxMemorySpeedMtS} MT/s range; it may run at a lower supported speed.", memory + motherboard, specs)
+        else compatible("MEMORY_SPEED", "Selected RAM rated speeds are within ${motherboard.name}'s advertised range.", memory + motherboard, specs, impact = CompatibilityImpact.RECOMMENDATION)
     }
 
     /** Totals RAM modules across selected quantities and compares them with available slots. */
@@ -201,7 +233,37 @@ class CompatibilityEvaluator {
             val selected = classified.filterValues { it?.connection == connection }.keys.toList()
             if (selected.isNotEmpty()) checks += storagePortCheck(selected, motherboard, connection)
         }
+        val m2Drives = classified.filterValues { it?.connection == StorageConnection.M2 }.keys.toList()
+        if (m2Drives.isNotEmpty()) checks += m2CapabilityChecks(m2Drives, motherboard)
         return checks
+    }
+
+    /** Verifies declared M.2 drive sizes and interfaces against the motherboard's supported lists. */
+    private fun m2CapabilityChecks(drives: List<CompatibilityPartSnapshot>, motherboard: CompatibilityPartSnapshot): List<CompatibilityCheck> =
+        listOf(m2SizeCheck(drives, motherboard), m2InterfaceCheck(drives, motherboard))
+
+    /** Compares M.2 form-factor sizes when catalog entries identify a four-digit module size. */
+    private fun m2SizeCheck(drives: List<CompatibilityPartSnapshot>, motherboard: CompatibilityPartSnapshot): CompatibilityCheck {
+        val supported = motherboard.motherboardM2SupportedSizes.tokenSet()
+        val driveSizes = drives.associateWith { it.storageFormFactor.m2Size() }
+        val specs = drives.mapNotNull { driveSizes[it]?.let { size -> it.spec("M.2 drive size", size) } } + listOfNotNull(supported?.let { motherboard.spec("Supported M.2 sizes", motherboard.motherboardM2SupportedSizes!!) })
+        val missing = drives.filter { driveSizes[it] == null }.map { it.missing("M.2 drive size") } + listOfNotNull(if (supported == null) motherboard.missing("Supported M.2 sizes") else null)
+        if (missing.isNotEmpty()) return unknown("M2_SIZE", CompatibilityImpact.HARD_CONFLICT, "Cannot verify M.2 physical size because ${missing.describe()} is missing from the catalog.", drives + motherboard, specs, missing)
+        val unsupported = drives.filter { driveSizes[it] !in supported!! }
+        return if (unsupported.isNotEmpty()) incompatible("M2_SIZE_MISMATCH", CompatibilityImpact.HARD_CONFLICT, "${partNames(unsupported)} uses an M.2 size not supported by ${motherboard.name}.", drives + motherboard, specs)
+        else compatible("M2_SIZE", "Selected M.2 drive sizes are supported by ${motherboard.name}.", drives + motherboard, specs)
+    }
+
+    /** Compares declared M.2 interfaces such as NVMe or SATA with motherboard support. */
+    private fun m2InterfaceCheck(drives: List<CompatibilityPartSnapshot>, motherboard: CompatibilityPartSnapshot): CompatibilityCheck {
+        val supported = motherboard.motherboardM2SupportedInterfaces.tokenSet()
+        val driveInterfaces = drives.associateWith { it.storageInterface.m2Interface() }
+        val specs = drives.mapNotNull { driveInterfaces[it]?.let { value -> it.spec("M.2 drive interface", value) } } + listOfNotNull(supported?.let { motherboard.spec("Supported M.2 interfaces", motherboard.motherboardM2SupportedInterfaces!!) })
+        val missing = drives.filter { driveInterfaces[it] == null }.map { it.missing("M.2 drive interface") } + listOfNotNull(if (supported == null) motherboard.missing("Supported M.2 interfaces") else null)
+        if (missing.isNotEmpty()) return unknown("M2_INTERFACE", CompatibilityImpact.HARD_CONFLICT, "Cannot verify M.2 interface support because ${missing.describe()} is missing from the catalog.", drives + motherboard, specs, missing)
+        val unsupported = drives.filter { driveInterfaces[it] !in supported!! }
+        return if (unsupported.isNotEmpty()) incompatible("M2_INTERFACE_MISMATCH", CompatibilityImpact.HARD_CONFLICT, "${partNames(unsupported)} uses an M.2 interface not supported by ${motherboard.name}.", drives + motherboard, specs)
+        else compatible("M2_INTERFACE", "Selected M.2 drive interfaces are supported by ${motherboard.name}.", drives + motherboard, specs)
     }
 
     /** Compares the quantity of one drive connection type with its motherboard capacity. */
@@ -209,7 +271,7 @@ class CompatibilityEvaluator {
         val available = if (connection == StorageConnection.M2) motherboard.motherboardM2Slots else motherboard.motherboardSataPorts
         val label = if (connection == StorageConnection.M2) "M.2" else "SATA"
         val code = if (connection == StorageConnection.M2) "M2" else "SATA"
-        val basis = if (drives.all { it.storageConnection()?.basis == CompatibilityBasis.VERIFIED_CATALOG }) CompatibilityBasis.VERIFIED_CATALOG else CompatibilityBasis.INFERRED
+        val basis = if (drives.all { it.storageConnection()?.basis == CompatibilityBasis.VERIFIED_CATALOG }) (drives + motherboard).catalogBasis() else CompatibilityBasis.INFERRED
         val specs = drives.map { it.spec("$label drives selected", "quantity ${it.quantity}") } + listOfNotNull(available?.let { motherboard.spec("Motherboard $label ports", it.toString()) })
         if (available == null) return unknown("${code}_SLOTS", CompatibilityImpact.HARD_CONFLICT, "Cannot verify $label storage capacity because ${motherboard.name}'s $label port count is missing from the catalog.", drives + motherboard, specs, listOf(motherboard.missing("Motherboard $label ports")), basis)
         val required = drives.sumOf { it.quantity }
@@ -250,22 +312,75 @@ class CompatibilityEvaluator {
         }
     }
 
+    /** Checks CPU-cooler socket support and applicable case clearances. */
+    private fun cpuCoolerChecks(parts: List<CompatibilityPartSnapshot>): List<CompatibilityCheck> {
+        val cooler = parts.singleSelected("cpu-cooler") ?: return emptyList()
+        val checks = mutableListOf<CompatibilityCheck>()
+        parts.singleSelected("cpu")?.let { checks += coolerSocketCheck(cooler, it) }
+        parts.singleSelected("case")?.let { casePart ->
+            if (cooler.cpuCoolerType.coolerKind() == CoolerKind.AIR) checks += coolerHeightCheck(cooler, casePart)
+            if (cooler.cpuCoolerType.coolerKind() == CoolerKind.LIQUID) checks += radiatorCheck(cooler, casePart)
+        }
+        return checks
+    }
+
+    /** Compares the CPU socket with the cooler's declared supported socket list. */
+    private fun coolerSocketCheck(cooler: CompatibilityPartSnapshot, cpu: CompatibilityPartSnapshot): CompatibilityCheck {
+        val sockets = cooler.cpuCoolerSupportedSockets.tokenSet()
+        val socket = cpu.cpuSocket.normalized()
+        val specs = listOfNotNull(socket?.let { cpu.spec("CPU socket", cpu.cpuSocket!!) }, sockets?.let { cooler.spec("Cooler supported sockets", cooler.cpuCoolerSupportedSockets!!) })
+        val missing = listOfNotNull(if (socket == null) cpu.missing("CPU socket") else null, if (sockets == null) cooler.missing("Cooler supported sockets") else null)
+        return when {
+            missing.isNotEmpty() -> unknown("CPU_COOLER_SOCKET", CompatibilityImpact.HARD_CONFLICT, "Cannot verify CPU-cooler socket support because ${missing.describe()} is missing from the catalog.", listOf(cpu, cooler), specs, missing)
+            socket !in sockets!! -> incompatible("CPU_COOLER_SOCKET_MISMATCH", CompatibilityImpact.HARD_CONFLICT, "${cooler.name} does not list ${cpu.cpuSocket} as a supported socket for ${cpu.name}.", listOf(cpu, cooler), specs)
+            else -> compatible("CPU_COOLER_SOCKET", "${cooler.name} supports ${cpu.cpuSocket}.", listOf(cpu, cooler), specs)
+        }
+    }
+
+    /** Compares an air cooler's height with the selected case clearance. */
+    private fun coolerHeightCheck(cooler: CompatibilityPartSnapshot, casePart: CompatibilityPartSnapshot): CompatibilityCheck {
+        val specs = listOfNotNull(cooler.cpuCoolerHeightMm?.let { cooler.spec("CPU cooler height", "$it mm") }, casePart.caseMaxCpuCoolerHeightMm?.let { casePart.spec("Case maximum CPU-cooler height", "$it mm") })
+        val missing = listOfNotNull(if (cooler.cpuCoolerHeightMm == null) cooler.missing("CPU cooler height") else null, if (casePart.caseMaxCpuCoolerHeightMm == null) casePart.missing("Case maximum CPU-cooler height") else null)
+        return when {
+            missing.isNotEmpty() -> unknown("CPU_COOLER_HEIGHT", CompatibilityImpact.HARD_CONFLICT, "Cannot verify CPU-cooler height because ${missing.describe()} is missing from the catalog.", listOf(cooler, casePart), specs, missing)
+            cooler.cpuCoolerHeightMm!! > casePart.caseMaxCpuCoolerHeightMm!! -> incompatible("CPU_COOLER_HEIGHT_EXCEEDED", CompatibilityImpact.HARD_CONFLICT, "${cooler.name} is ${cooler.cpuCoolerHeightMm}mm tall, but ${casePart.name} allows up to ${casePart.caseMaxCpuCoolerHeightMm}mm.", listOf(cooler, casePart), specs)
+            else -> compatible("CPU_COOLER_HEIGHT", "${cooler.name} fits within ${casePart.name}'s CPU-cooler height clearance.", listOf(cooler, casePart), specs)
+        }
+    }
+
+    /** Compares a liquid cooler's radiator size with the case's supported radiator sizes. */
+    private fun radiatorCheck(cooler: CompatibilityPartSnapshot, casePart: CompatibilityPartSnapshot): CompatibilityCheck {
+        val supported = casePart.caseSupportedRadiatorSizesMm.intTokenSet()
+        val specs = listOfNotNull(cooler.cpuCoolerRadiatorSizeMm?.let { cooler.spec("Radiator size", "$it mm") }, supported?.let { casePart.spec("Supported radiator sizes", casePart.caseSupportedRadiatorSizesMm!!) })
+        val missing = listOfNotNull(if (cooler.cpuCoolerRadiatorSizeMm == null) cooler.missing("Radiator size") else null, if (supported == null) casePart.missing("Supported radiator sizes") else null)
+        return when {
+            missing.isNotEmpty() -> unknown("RADIATOR_SIZE", CompatibilityImpact.HARD_CONFLICT, "Cannot verify radiator fit because ${missing.describe()} is missing from the catalog.", listOf(cooler, casePart), specs, missing)
+            cooler.cpuCoolerRadiatorSizeMm !in supported!! -> incompatible("RADIATOR_SIZE_MISMATCH", CompatibilityImpact.HARD_CONFLICT, "${casePart.name} does not list ${cooler.cpuCoolerRadiatorSizeMm}mm radiator support for ${cooler.name}.", listOf(cooler, casePart), specs)
+            else -> compatible("RADIATOR_SIZE", "${casePart.name} supports ${cooler.name}'s ${cooler.cpuCoolerRadiatorSizeMm}mm radiator.", listOf(cooler, casePart), specs)
+        }
+    }
+
     /** Checks whether the selected case's front USB headers can be connected. */
     private fun frontIoChecks(parts: List<CompatibilityPartSnapshot>): List<CompatibilityCheck> {
         val casePart = parts.singleSelected("case") ?: return emptyList()
         val motherboard = parts.singleSelected("motherboard") ?: return emptyList()
-        return listOf(frontIoCheck("USB 3", casePart.caseUsb3HeaderRequirements, motherboard.motherboardUsb3Headers, "USB3", casePart, motherboard), frontIoCheck("USB-C", casePart.caseUsbCHeaderRequirements, motherboard.motherboardUsbCHeaders, "USB_C", casePart, motherboard))
+        return listOf(
+            frontIoCheck("USB 2", casePart.caseFrontUsb2Ports, motherboard.motherboardUsb2Headers, USB_2_PORTS_PER_HEADER, "USB2", casePart, motherboard),
+            frontIoCheck("USB 3 Type-A", casePart.caseFrontUsb3TypeAPorts, motherboard.motherboardUsb3Headers, USB_3_PORTS_PER_HEADER, "USB3", casePart, motherboard),
+            frontIoCheck("USB Type-C", casePart.caseFrontUsbTypeCPorts, motherboard.motherboardUsbCHeaders, USB_C_PORTS_PER_HEADER, "USB_C", casePart, motherboard),
+        )
     }
 
-    /** Compares one front-I/O header requirement with motherboard header availability. */
-    private fun frontIoCheck(label: String, required: Int?, available: Int?, code: String, casePart: CompatibilityPartSnapshot, motherboard: CompatibilityPartSnapshot): CompatibilityCheck {
-        val specs = listOfNotNull(required?.let { casePart.spec("Front $label headers required", "$it × case quantity ${casePart.quantity} = ${it * casePart.quantity}") }, available?.let { motherboard.spec("Motherboard $label headers", it.toString()) })
-        val missing = listOfNotNull(if (required == null) casePart.missing("Front $label headers required") else null, if (required != 0 && available == null) motherboard.missing("Motherboard $label headers") else null)
-        if (missing.isNotEmpty()) return unknown("${code}_HEADERS", CompatibilityImpact.RECOMMENDATION, "Cannot verify front $label ports because ${missing.describe()} is missing from the catalog.", listOf(casePart, motherboard), specs, missing)
+    /** Infers front-port capacity from standard header capacities and compares it with the case. */
+    private fun frontIoCheck(label: String, required: Int?, headers: Int?, portsPerHeader: Int, code: String, casePart: CompatibilityPartSnapshot, motherboard: CompatibilityPartSnapshot): CompatibilityCheck {
+        val available = headers?.times(portsPerHeader)
+        val specs = listOfNotNull(required?.let { casePart.spec("Front $label ports required", "$it × case quantity ${casePart.quantity} = ${it * casePart.quantity}") }, headers?.let { motherboard.spec("Motherboard $label headers", "$it × $portsPerHeader ports = ${it * portsPerHeader}") })
+        val missing = listOfNotNull(if (required == null) casePart.missing("Front $label ports") else null, if (required != 0 && headers == null) motherboard.missing("Motherboard $label headers") else null)
+        if (missing.isNotEmpty()) return unknown("${code}_HEADERS", CompatibilityImpact.RECOMMENDATION, "Cannot verify front $label ports because ${missing.describe()} is missing from the catalog.", listOf(casePart, motherboard), specs, missing, CompatibilityBasis.INFERRED)
         val totalRequired = required!! * casePart.quantity
-        if (totalRequired == 0) return compatible("${code}_HEADERS", "${casePart.name} does not require a front $label header.", listOf(casePart, motherboard), specs, impact = CompatibilityImpact.RECOMMENDATION)
-        return if (totalRequired > available!!) incompatible("${code}_HEADERS_INSUFFICIENT", CompatibilityImpact.RECOMMENDATION, "${casePart.name} needs $totalRequired front $label header(s), but ${motherboard.name} has $available. The PC can run, but some front I/O ports will be unavailable.", listOf(casePart, motherboard), specs)
-        else compatible("${code}_HEADERS", "${motherboard.name} has enough headers for ${casePart.name}'s front $label ports.", listOf(casePart, motherboard), specs, impact = CompatibilityImpact.RECOMMENDATION)
+        if (totalRequired == 0) return compatible("${code}_HEADERS", "${casePart.name} does not require front $label ports.", listOf(casePart, motherboard), specs, CompatibilityBasis.INFERRED, CompatibilityImpact.RECOMMENDATION)
+        return if (totalRequired > available!!) incompatible("${code}_HEADERS_INSUFFICIENT", CompatibilityImpact.RECOMMENDATION, "${casePart.name} needs $totalRequired front $label port(s), but ${motherboard.name}'s headers provide an estimated $available. The PC can run, but some front I/O ports will be unavailable.", listOf(casePart, motherboard), specs, CompatibilityBasis.INFERRED)
+        else compatible("${code}_HEADERS", "${motherboard.name}'s headers provide an estimated $available front $label ports for ${casePart.name}.", listOf(casePart, motherboard), specs, CompatibilityBasis.INFERRED, CompatibilityImpact.RECOMMENDATION)
     }
 
     /** Totals selected case-fan header requirements and compares them with motherboard headers. */
@@ -301,12 +416,15 @@ class CompatibilityEvaluator {
         val psu = parts.singleSelected("power-supply") ?: return emptyList()
         val gpus = parts.inCategory("video-card")
         if (gpus.isEmpty()) return emptyList()
-        val specs = gpus.mapNotNull { it.gpuRequiredPciePowerConnectors?.let { count -> it.spec("PCIe power connectors required", "$count per GPU × quantity ${it.quantity} = ${count * it.quantity}") } } + listOfNotNull(psu.psuPciePowerConnectors?.let { psu.spec("PSU PCIe power connectors", it.toString()) })
-        val missing = gpus.filter { it.gpuRequiredPciePowerConnectors == null }.map { it.missing("GPU PCIe power connectors required") } + listOfNotNull(if (psu.psuPciePowerConnectors == null) psu.missing("PSU PCIe power connectors") else null)
+        val requirements = gpus.associateWith { it.gpuPowerConnectors.connectorCounts() }
+        val available = psu.pcieConnectorCounts()
+        val specs = gpus.mapNotNull { requirements[it]?.let { values -> it.spec("GPU power connectors required", "${values.describeConnectorCounts()} × quantity ${it.quantity}") } } + available.mapNotNull { (type, count) -> count?.let { psu.spec("PSU $type connectors", it.toString()) } }
+        val missing = gpus.filter { requirements[it] == null }.map { it.missing("GPU power connectors") } + ConnectorType.entries.filter { type -> requirements.values.filterNotNull().any { it[type].orZero() > 0 } && available[type] == null }.map { psu.missing("PSU $it connector count") }
         if (missing.isNotEmpty()) return listOf(unknown("GPU_POWER_CONNECTORS", CompatibilityImpact.HARD_CONFLICT, "Cannot verify GPU power connectors because ${missing.describe()} is missing from the catalog.", gpus + psu, specs, missing))
-        val required = gpus.sumOf { it.gpuRequiredPciePowerConnectors!! * it.quantity }
-        return listOf(if (required > psu.psuPciePowerConnectors!!) incompatible("GPU_POWER_CONNECTORS_INSUFFICIENT", CompatibilityImpact.HARD_CONFLICT, "Selected GPUs need $required PCIe power connectors, but ${psu.name} provides ${psu.psuPciePowerConnectors}.", gpus + psu, specs)
-        else compatible("GPU_POWER_CONNECTORS", "${psu.name} provides enough PCIe power connectors for the selected GPUs.", gpus + psu, specs))
+        val required = ConnectorType.entries.associateWith { type -> gpus.sumOf { requirements[it]!![type].orZero() * it.quantity } }
+        val insufficient = required.filter { (type, count) -> count > available[type].orZero() }
+        return listOf(if (insufficient.isNotEmpty()) incompatible("GPU_POWER_CONNECTORS_INSUFFICIENT", CompatibilityImpact.HARD_CONFLICT, "Selected GPUs require ${required.describeConnectorCounts()}, but ${psu.name} provides ${available.describeKnownConnectorCounts()}.", gpus + psu, specs)
+        else compatible("GPU_POWER_CONNECTORS", "${psu.name} provides the required connector types and counts for the selected GPUs.", gpus + psu, specs))
     }
 
     /** Produces a clearly labeled CPU/GPU-only PSU headroom estimate. */
@@ -325,9 +443,9 @@ class CompatibilityEvaluator {
     }
 
     /** Creates a compatible check with its hard-conflict or recommendation classification. */
-    private fun compatible(code: String, message: String, parts: List<CompatibilityPartSnapshot>, specs: List<CompatibilitySpecification>, basis: CompatibilityBasis = CompatibilityBasis.VERIFIED_CATALOG, impact: CompatibilityImpact = CompatibilityImpact.HARD_CONFLICT) = CompatibilityCheck(CompatibilityCheckOutcome.COMPATIBLE, impact, basis, code, message, parts.ids(), specs)
+    private fun compatible(code: String, message: String, parts: List<CompatibilityPartSnapshot>, specs: List<CompatibilitySpecification>, basis: CompatibilityBasis = parts.catalogBasis(), impact: CompatibilityImpact = CompatibilityImpact.HARD_CONFLICT) = CompatibilityCheck(CompatibilityCheckOutcome.COMPATIBLE, impact, basis, code, message, parts.ids(), specs)
     /** Creates a confirmed incompatible check with its impact classification. */
-    private fun incompatible(code: String, impact: CompatibilityImpact, message: String, parts: List<CompatibilityPartSnapshot>, specs: List<CompatibilitySpecification>, basis: CompatibilityBasis = CompatibilityBasis.VERIFIED_CATALOG) = CompatibilityCheck(CompatibilityCheckOutcome.INCOMPATIBLE, impact, basis, code, message, parts.ids(), specs)
+    private fun incompatible(code: String, impact: CompatibilityImpact, message: String, parts: List<CompatibilityPartSnapshot>, specs: List<CompatibilitySpecification>, basis: CompatibilityBasis = parts.catalogBasis()) = CompatibilityCheck(CompatibilityCheckOutcome.INCOMPATIBLE, impact, basis, code, message, parts.ids(), specs)
     /** Creates an unknown check with the catalog specifications required to verify it. */
     private fun unknown(code: String, impact: CompatibilityImpact, message: String, parts: List<CompatibilityPartSnapshot>, specs: List<CompatibilitySpecification>, missing: List<MissingCompatibilitySpecification>, basis: CompatibilityBasis = CompatibilityBasis.INCOMPLETE_CATALOG) = CompatibilityCheck(CompatibilityCheckOutcome.UNKNOWN, impact, basis, code, message, parts.ids(), specs, missing)
     /** Formats one selected catalog value for API evidence. */
@@ -336,6 +454,8 @@ class CompatibilityEvaluator {
     private fun CompatibilityPartSnapshot.missing(specification: String) = MissingCompatibilitySpecification(partId, specification)
     /** Produces unique selected-part IDs for one check. */
     private fun List<CompatibilityPartSnapshot>.ids() = map { it.partId }.distinct()
+    /** Marks a direct comparison unverified until every participating catalog row has source verification. */
+    private fun List<CompatibilityPartSnapshot>.catalogBasis() = if (all { it.specificationVerified }) CompatibilityBasis.VERIFIED_CATALOG else CompatibilityBasis.UNVERIFIED_CATALOG
     /** Formats missing-field names for the user-facing explanation. */
     private fun List<MissingCompatibilitySpecification>.describe() = joinToString(", ") { it.specification }
     /** Filters selected snapshots by normalized catalog category. */
@@ -348,6 +468,10 @@ class CompatibilityEvaluator {
     private fun String?.normalizedFormFactor() = normalized()?.replace(Regex("[ _-]"), "")
     /** Splits a comma-separated form-factor allowlist into normalized values. */
     private fun String?.formFactors(): Set<String>? = this?.split(',')?.mapNotNull { it.normalizedFormFactor() }?.toSet()?.takeIf { it.isNotEmpty() }
+    /** Splits a comma-separated catalog list into normalized specification values. */
+    private fun String?.tokenSet(): Set<String>? = this?.split(',')?.mapNotNull { it.normalized() }?.toSet()?.takeIf { it.isNotEmpty() }
+    /** Splits a comma-separated catalog list into positive integer specifications. */
+    private fun String?.intTokenSet(): Set<Int>? = this?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.toSet()?.takeIf { it.isNotEmpty() }
     /** Converts a category name into a stable uppercase check-code component. */
     private fun String.code() = replace('-', '_').uppercase()
     /** Returns the catalog power draw relevant to this CPU or graphics card. */
@@ -362,6 +486,42 @@ class CompatibilityEvaluator {
         val formFactor = storageFormFactor.normalized() ?: return null
         return if ("M.2" in formFactor) StorageClassification(StorageConnection.M2, CompatibilityBasis.INFERRED) else null
     }
+    /** Extracts an M.2 size such as 2280 from the drive's catalog form-factor text. */
+    private fun String?.m2Size(): String? = Regex("\\b\\d{4}\\b").find(this.orEmpty())?.value?.normalized()
+    /** Normalizes a declared M.2 interface to a catalog-comparable token. */
+    private fun String?.m2Interface(): String? = when (val value = normalized()) {
+        null -> null
+        "NVME", "PCIE", "PCI-E", "M.2 NVME", "M.2 PCIE" -> "NVME"
+        "SATA", "M.2 SATA" -> "SATA"
+        else -> value
+    }
+    /** Parses connector labels into their standardized GPU/PSU connector counts. */
+    private fun String?.connectorCounts(): Map<ConnectorType, Int>? {
+        if (this == null) return null
+        val counts = ConnectorType.entries.associateWith { 0 }.toMutableMap()
+        val tokens = split(',').mapNotNull { it.normalized() }
+        if (tokens.any { ConnectorType.fromToken(it) == null }) return null
+        tokens.forEach { token -> ConnectorType.fromToken(token)?.let { counts[it] = counts.getValue(it) + 1 } }
+        return counts
+    }
+    /** Returns typed PSU PCIe connector counts, retaining null when a field is unknown. */
+    private fun CompatibilityPartSnapshot.pcieConnectorCounts(): Map<ConnectorType, Int?> = mapOf(
+        ConnectorType.PCIE_8_PIN to psuPcie8PinCount,
+        ConnectorType.PCIE_12VHPWR to psuPcie12VhpwrCount,
+        ConnectorType.PCIE_12V2X6 to psuPcie12V2x6Count,
+    )
+    /** Formats non-zero connector quantities for check evidence and explanations. */
+    private fun Map<ConnectorType, Int>.describeConnectorCounts(): String = entries.filter { it.value > 0 }.joinToString(", ") { "${it.value} ${it.key}" }.ifBlank { "no external GPU power connectors" }
+    /** Formats known PSU connector quantities for a check explanation. */
+    private fun Map<ConnectorType, Int?>.describeKnownConnectorCounts(): String = entries.filter { it.value != null }.joinToString(", ") { "${it.value} ${it.key}" }.ifBlank { "no declared connector counts" }
+    /** Treats a nullable count as zero only after a missing-data check has already run. */
+    private fun Int?.orZero(): Int = this ?: 0
+    /** Identifies the cooling construction used to select applicable physical-fit checks. */
+    private fun String?.coolerKind(): CoolerKind = when {
+        normalized()?.contains("LIQUID") == true || normalized()?.contains("AIO") == true || normalized()?.contains("WATER") == true -> CoolerKind.LIQUID
+        normalized()?.contains("AIR") == true -> CoolerKind.AIR
+        else -> CoolerKind.UNKNOWN
+    }
     /** Sorts outcomes so conflicts and uncertainty appear before confirmed passes. */
     private fun CompatibilityCheckOutcome.rank() = when (this) { CompatibilityCheckOutcome.INCOMPATIBLE -> 0; CompatibilityCheckOutcome.UNKNOWN -> 1; CompatibilityCheckOutcome.COMPATIBLE -> 2 }
     /** Sorts hard conflicts before recommendations within the same outcome. */
@@ -370,5 +530,26 @@ class CompatibilityEvaluator {
     private fun partNames(parts: List<CompatibilityPartSnapshot>) = parts.map { it.name }.distinct().joinToString(", ")
     private data class StorageClassification(val connection: StorageConnection, val basis: CompatibilityBasis)
     private enum class StorageConnection { M2, SATA }
-    private companion object { const val POWER_HEADROOM = 1.2 }
+    /** Standardized external GPU power connector labels stored in catalog arrays. */
+    private enum class ConnectorType {
+        PCIE_8_PIN, PCIE_12VHPWR, PCIE_12V2X6;
+
+        companion object {
+            /** Maps accepted catalog aliases to one canonical connector type. */
+            fun fromToken(token: String?): ConnectorType? = when (token?.replace(" ", "")?.replace("-", "")) {
+                "8PIN", "PCIE8PIN", "PCIE8" -> PCIE_8_PIN
+                "12VHPWR" -> PCIE_12VHPWR
+                "12V2X6" -> PCIE_12V2X6
+                else -> null
+            }
+        }
+    }
+    /** Identifies whether cooler dimensions should be checked as air or liquid cooling. */
+    private enum class CoolerKind { AIR, LIQUID, UNKNOWN }
+    private companion object {
+        const val POWER_HEADROOM = 1.2
+        const val USB_2_PORTS_PER_HEADER = 2
+        const val USB_3_PORTS_PER_HEADER = 2
+        const val USB_C_PORTS_PER_HEADER = 1
+    }
 }

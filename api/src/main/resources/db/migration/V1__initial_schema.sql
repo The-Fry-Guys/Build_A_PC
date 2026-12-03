@@ -65,7 +65,15 @@ CREATE TABLE public.case_details (
     included_psu_w numeric,
     side_panel text,
     external_volume numeric,
-    internal_35_bays integer
+    internal_35_bays integer,
+    supported_motherboard_form_factors text[],
+    max_gpu_length_mm numeric,
+    max_cpu_cooler_height_mm numeric,
+    psu_form_factor text,
+    supported_radiator_sizes_mm integer[],
+    front_usb2_ports integer,
+    front_usb3_type_a_ports integer,
+    front_usb_type_c_ports integer
 );
 
 
@@ -80,7 +88,8 @@ CREATE TABLE public.case_fan_details (
     rpm text,
     airflow text,
     noise_level text,
-    pwm boolean
+    pwm boolean,
+    header_count integer
 );
 
 
@@ -94,6 +103,11 @@ CREATE TABLE public.catalog_parts (
     name text NOT NULL,
     price numeric(10,2),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    price_is_estimate boolean,
+    price_source_url text,
+    price_checked_at timestamp with time zone,
+    specification_source_url text,
+    specification_verified_at timestamp with time zone,
     CONSTRAINT catalog_parts_category_check CHECK ((category = ANY (ARRAY['case-accessory'::text, 'case-fan'::text, 'case'::text, 'cpu-cooler'::text, 'cpu'::text, 'external-hard-drive'::text, 'fan-controller'::text, 'headphones'::text, 'internal-hard-drive'::text, 'keyboard'::text, 'memory'::text, 'monitor'::text, 'motherboard'::text, 'mouse'::text, 'optical-drive'::text, 'os'::text, 'power-supply'::text, 'sound-card'::text, 'speakers'::text, 'thermal-paste'::text, 'ups'::text, 'video-card'::text, 'webcam'::text, 'wired-network-card'::text, 'wireless-network-card'::text])))
 );
 
@@ -135,7 +149,11 @@ CREATE TABLE public.cpu_cooler_details (
     rpm jsonb,
     noise_level jsonb,
     color text,
-    size numeric
+    size numeric,
+    supported_sockets text[],
+    cooler_type text,
+    height_mm numeric,
+    radiator_size_mm integer
 );
 
 
@@ -150,7 +168,9 @@ CREATE TABLE public.cpu_details (
     boost_clock numeric,
     microarchitecture text,
     tdp integer,
-    graphics text
+    graphics text,
+    socket text,
+    power_draw_w numeric
 );
 
 
@@ -251,7 +271,11 @@ CREATE TABLE public.memory_details (
     price_per_gb numeric(10,3),
     color text,
     first_word_latency numeric,
-    cas_latency numeric
+    cas_latency numeric,
+    memory_type text,
+    rated_speed_mt_s integer,
+    module_count integer,
+    module_capacity_gb numeric
 );
 
 
@@ -280,7 +304,18 @@ CREATE TABLE public.motherboard_details (
     form_factor text,
     max_memory integer,
     memory_slots integer,
-    color text
+    color text,
+    memory_type text,
+    min_memory_speed_mt_s integer,
+    max_memory_speed_mt_s integer,
+    m2_slot_count integer,
+    m2_supported_sizes text[],
+    m2_supported_interfaces text[],
+    sata_port_count integer,
+    case_fan_header_count integer,
+    internal_usb2_headers integer,
+    internal_usb3_type_a_headers integer,
+    internal_usb_type_c_headers integer
 );
 
 
@@ -347,7 +382,13 @@ CREATE TABLE public.power_supply_details (
     efficiency text,
     wattage integer,
     modular text,
-    color text
+    color text,
+    form_factor text,
+    atx_version text,
+    eps_8_pin_count integer,
+    pcie_8_pin_count integer,
+    pcie_12vhpwr_count integer,
+    pcie_12v2x6_count integer
 );
 
 
@@ -424,7 +465,10 @@ CREATE TABLE public.video_card_details (
     core_clock numeric,
     boost_clock numeric,
     color text,
-    length numeric
+    length numeric,
+    power_draw_w numeric,
+    recommended_psu_w integer,
+    power_connectors text[]
 );
 
 

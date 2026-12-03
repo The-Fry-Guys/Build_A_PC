@@ -5,9 +5,10 @@ as `api/src/main/resources/db/migration/V1__initial_schema.sql`. It supersedes t
 earlier context-only export. This is a description of that snapshot, not a live
 database inspection. The SQL file initializes fresh local/test databases; Flyway
 is not used and the file must not be replayed against the existing hosted schema.
-`V2__compatibility_schema.sql` and `V3__compatibility_capacity_schema.sql` are
-explicit one-time SQL migrations for the hosted schema and must be applied in order
-before deploying compatibility checking.
+`V4__native_compatibility_schema.sql` is the one-time migration for the hosted
+schema before deploying native-detail compatibility checking. It is independent of
+the earlier `V2`/`V3` legacy-extension migrations; the API no longer reads
+`part_compatibility_details`.
 
 ## Constraints, defaults, and nullable fields
 
@@ -25,14 +26,30 @@ before deploying compatibility checking.
   `numeric(10,2)`; `created_at` is non-null and defaults to `now()`.
 - `build_parts`: `build_id` and `catalog_part_id` are non-null and their pair is
   unique; `quantity` is non-null, defaults to `1`, and must be greater than zero.
-- `part_compatibility_details` is an optional one-to-one extension of a catalog
-  part. It records the structured values not available in the imported category
-  tables: CPU socket, memory generation/modules/capacity, motherboard M.2/SATA and
-  front-I/O and fan-header counts, PSU form factor/PCIe connector count, GPU power
-  draw/PCIe connector requirement, and case clearance/form-factor/front-I/O/PSU
-  requirements. Its non-null counts must be positive or nonnegative as appropriate.
-  A null value means the catalog cannot verify that rule and produces a warning when
-  the rule is otherwise applicable; it is never interpreted as zero.
+- Compatibility fields live on their owning detail tables: CPU socket/power;
+  RAM generation, rated speed, kit module count and capacity; motherboard RAM,
+  M.2, SATA, fan-header, and front-USB capacities; cooler sockets and dimensions;
+  case clearances and front ports; GPU power/connectors; and PSU form factor and
+  connector counts. `part_compatibility_details` remains in the historic schema
+  dump for backward compatibility but is no longer queried by the API.
+- `V4` also adds catalog price/specification provenance. Price and price estimates
+  are intentionally not compatibility evidence. A nullable compatibility field
+  means the catalog cannot verify that rule and produces `UNKNOWN`; it is never
+  interpreted as zero.
+
+### Compatibility catalog conventions
+
+- Populate `m2_supported_sizes` with four-digit values such as `2280` and
+  `m2_supported_interfaces` with `NVMe` and/or `SATA`.
+- Populate GPU `power_connectors` using `8-pin`, `12VHPWR`, or `12V-2x6`; repeated
+  entries represent repeated connectors. An empty array means no external GPU
+  power connector is required; null means unknown.
+- `front_usb2_ports` and `front_usb3_type_a_ports` are compared using two ports
+  per motherboard header, while Type-C uses one port per header. The API labels
+  those results `INFERRED` because connector implementations can differ.
+- `case_fan_header_count` and `case_fan_details.header_count` are required to
+  evaluate the fan-header recommendation. They are additions beyond the original
+  proposed SQL migration.
 - Every non-key column in the category detail tables is nullable.
   `memory_details.price_per_gb` and `internal_hard_drive_details.price_per_gb`
   use `numeric(10,3)`; other detail-table numeric fields have no declared precision.

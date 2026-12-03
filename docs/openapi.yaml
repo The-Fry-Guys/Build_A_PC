@@ -483,8 +483,8 @@ components:
           description: Hard conflicts block assembly or operation. Recommendations include non-blocking limitations and estimates.
         basis:
           type: string
-          enum: [VERIFIED_CATALOG, INCOMPLETE_CATALOG, INFERRED, ESTIMATED]
-          description: Source quality for this result. Incomplete catalog marks a result blocked by missing fields. Price is never used as compatibility evidence.
+          enum: [VERIFIED_CATALOG, UNVERIFIED_CATALOG, INCOMPLETE_CATALOG, INFERRED, ESTIMATED]
+          description: Source quality for this result. Unverified catalog means fields exist but lack a verification timestamp; incomplete catalog marks a result blocked by missing fields; inferred includes standard front-USB header-to-port capacity. Price is never used as compatibility evidence.
         code:
           type: string
           description: Stable machine-readable compatibility rule identifier.
@@ -1355,7 +1355,10 @@ paths:
         compatible, incompatible, or unknown outcome; compared and missing catalog specifications;
         and whether its result is verified, inferred, or estimated. Red indicates a confirmed hard
         conflict. Yellow indicates an unknown result or an incompatible recommendation, including
-        the CPU/GPU-only PSU headroom estimate. Suggestions are returned only for confirmed hard conflicts.
+        the CPU/GPU-only PSU headroom estimate and inferred front-USB header capacity. Checks
+        sockets, RAM type/speed/capacity, storage slots and M.2 support, cooler/case fit,
+        front USB, fan headers, PSU form factor, and typed GPU power connectors. Suggestions
+        are returned only for confirmed hard conflicts.
       security:
         - bearerAuth: [ ]
       parameters:

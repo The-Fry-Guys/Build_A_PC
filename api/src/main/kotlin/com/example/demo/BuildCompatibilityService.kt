@@ -49,10 +49,10 @@ class BuildCompatibilityService(
             ).flatten().distinctBy { it.partId }.take(MAX_SUGGESTIONS).map { suggestion ->
                 suggestion.copy(satisfiesRequirement = "Matches the selected CPU/motherboard socket.")
             }
-            "MEMORY_TYPE_MISMATCH" -> motherboard?.memoryType?.takeIf { it.isNotBlank() }
+            "MEMORY_TYPE_MISMATCH" -> motherboard?.motherboardMemoryType?.takeIf { it.isNotBlank() }
                 ?.let { snapshots.findMemorySuggestions(it, motherboard.motherboardMemorySlots) }
                 ?.take(MAX_SUGGESTIONS)
-                ?.map { suggestion -> suggestion.copy(satisfiesRequirement = "Uses the motherboard's supported ${motherboard.memoryType} memory type.") }
+                ?.map { suggestion -> suggestion.copy(satisfiesRequirement = "Uses the motherboard's supported ${motherboard.motherboardMemoryType} memory type.") }
                 .orEmpty()
             else -> emptyList()
         }
