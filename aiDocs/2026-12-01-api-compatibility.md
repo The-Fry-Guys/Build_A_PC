@@ -26,12 +26,14 @@ Date: 2026-12-01
   requirement it satisfies. PSU modularity remains a descriptive fact, not a check.
 - PSU modularity is returned as an informational fact, normalized to fully,
   partially, or non-modular when catalog data uses those forms.
-- Added `part_compatibility_details` to the fresh schema and separately runnable
-  `V2__compatibility_schema.sql` and `V3__compatibility_capacity_schema.sql` scripts
-  for the hosted Supabase schema. It holds the
-  structured compatibility fields absent from the imported part tables. The API
-  joins it with the existing CPU, motherboard, drive, GPU, PSU, and case detail
-  tables in one read query.
+- The API reads native category detail tables; it no longer queries the historic
+  `part_compatibility_details` extension table. Existing Supabase databases need
+  the one-time `V4__native_compatibility_schema.sql` migration before deploying
+  this endpoint. V4 adds nullable fields for CPU socket/power, memory type/speed/
+  modules, motherboard capacities and headers, cooler fit, case clearances and
+  ports, GPU power/connectors, PSU form factor/connectors, and catalog provenance.
+  The full field inventory and population guidance are in
+  [`docs/compatibility-data-requirements.md`](../docs/compatibility-data-requirements.md).
 
 ## Validation
 
@@ -42,9 +44,10 @@ Date: 2026-12-01
 
 ## Deployment requirement
 
-The application does not run Flyway. Apply
-`api/src/main/resources/db/migration/V2__compatibility_schema.sql` and then
-`V3__compatibility_capacity_schema.sql` to the hosted Supabase database before
-releasing this endpoint, and populate compatibility values
-for catalog parts. Without required values, the endpoint intentionally returns a
-yellow warning instead of claiming that the relevant limit was checked.
+The application does not run Flyway. Apply V4 to the hosted Supabase database
+before releasing this endpoint, then populate and source-check compatibility values
+for catalog parts. The catalog audit remains incomplete, and the current schema and
+checker do not fully handle legacy 6-pin GPU power or CPU EPS requirements. Without
+required values, checks generally return `UNKNOWN`; known exceptions are documented
+in the data requirements (including missing cooler type and NULL GPU connectors).
+The client does not yet display compatibility results.

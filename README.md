@@ -147,9 +147,12 @@ Copy the host and username from the Supabase dashboard's Connect > Session poole
 dialog; see the [Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres).
 An `ENOIDENTIFIER` / `no tenant identifier provided` response means the pooler could
 not identify the target project; check the supplied shared-pooler username first.
-Hibernate does not create or alter the
-remote schema. The existing `catalog_parts` table must have `id`, `category`, `name`,
-`price`, and `created_at` columns as described in `docs/erd.md`.
+Hibernate does not create or alter the remote schema. The existing schema must
+match [`docs/erd.md`](docs/erd.md). In particular, apply
+`api/src/main/resources/db/migration/V4__native_compatibility_schema.sql` once to
+an existing Supabase database before deploying the compatibility endpoint; the
+application does not run this migration automatically. V4 adds nullable native
+compatibility fields and catalog provenance without deleting existing rows.
 
 The catalog and admin user directory accept `q`, `page`, and `size`:
 
@@ -165,7 +168,7 @@ These directory pages contain `content`, `page`, `size`, `totalElements`, and `t
 Page indexes start at 0; page size defaults to 10 and must be between 1 and 100.
 Catalog results sort by ID. An empty or out-of-range page returns empty content;
 invalid paging parameters return 400 Problem Details. See `docs/openapi.yaml` for
-the API contract and the compatibility endpoint still marked as planned.
+the API contract.
 
 The authenticated build controller exposes `GET /api/v1/builds`, `POST /api/v1/builds`,
 `GET /api/v1/builds/{id}`, `PUT /api/v1/builds/{id}`, and `DELETE /api/v1/builds/{id}`.
@@ -173,7 +176,12 @@ Build listing is paginated and returns the signed-in user's saved builds, newest
 Builds store an optional budget and selected parts; updates and deletion require ownership.
 Administrators can update or delete users at `/api/v1/admin/users/{id}` and update or
 delete catalog parts at `/api/v1/parts/{id}`. Part deletion is rejected while a saved
-build references that part. Compatibility scoring remains planned.
+build references that part. The authenticated `GET /api/v1/builds/{id}/compatibility`
+endpoint evaluates a saved build using native category-detail data. It distinguishes
+confirmed conflicts from unknown results when specifications are missing; it does
+not change the build. The current client does not yet present these results. See
+[`docs/compatibility-data-requirements.md`](docs/compatibility-data-requirements.md)
+for the database fields, data population requirements, and known schema gaps.
 
 ### CI and test coverage
 
