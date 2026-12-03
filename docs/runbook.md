@@ -8,20 +8,24 @@ two accounts, a private build UUID, and a demo admin UUID. Rehearse first; keep 
 ## Deploy
 
 1. Publish a tested GitHub Release; get its SHA with `git rev-list -n 1 <tag>`.
-2. In Render, set **Auto-Deploy → Off**. The Blueprint also sets this; sync it for existing services.
-3. **Manual Deploy → Deploy a specific commit** using that SHA; deploy the matching web release.
-4. Check the SHA, health, sign-in, and saving/reopening a build on both clients.
+2. **Manual Deploy → Deploy a specific commit** using that SHA; deploy the matching web release.
+3. Check the SHA, health, sign-in, and saving/reopening a build on both clients.
+
+The Blueprint leaves auto-deploy under dashboard control. A specific-commit deployment can disable it;
+restore your previous setting afterward. For the rubric, production deploys must match tagged releases.
 
 See [deployment setup](../README.md#deploy-the-api-on-render) for API URL, CORS and OAuth settings.
 
 ## Roll back and forward
 
-1. Record the current deploy; choose a previous release compatible with the current database.
+1. Record the current deploy and auto-deploy setting; temporarily set **Auto-Deploy → Off** in Render.
+   Choose a previous release compatible with the current database.
 2. In Render **Deploys**, select that successful deploy → **Rollback → Rollback to this deploy**.
 3. Check SHA, health, login and a saved build; roll back the web host if a matching client is needed.
 4. Deploy the recorded current SHA again; repeat the checks.
+5. Restore the recorded auto-deploy setting in Render.
 
-Leave auto-deploy off for release-only deployment. Rollback does **not** undo database changes.
+Rollback does **not** undo database changes.
 It can restore old environment values: never restore a leaked secret; rebuild the older commit with current secrets instead.
 [Render rollback details](https://render.com/docs/rollbacks).
 

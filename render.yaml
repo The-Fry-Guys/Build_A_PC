@@ -2,8 +2,6 @@ services:
   - type: web
     name: build-a-pc-api
     runtime: docker
-    # Deploy the commit behind a published release; avoid silently replacing a rehearsal rollback.
-    autoDeployTrigger: "off"
     dockerfilePath: ./api/Dockerfile
     dockerContext: .
     healthCheckPath: /actuator/health
