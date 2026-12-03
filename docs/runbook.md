@@ -5,16 +5,55 @@
 Record the production web URL and current/previous release SHAs. Prepare Render/Supabase access,
 two accounts, a private build UUID, and a demo admin UUID. Rehearse first; keep secrets off screen.
 
+In Render, open the API service's **Events** or **Deploys** list, open the deployment, and compare
+its commit SHA with this value. They must match.
+
 ## Deploy
 
 1. Publish a tested GitHub Release; get its SHA with `git rev-list -n 1 <tag>`.
 2. **Manual Deploy → Deploy a specific commit** using that SHA; deploy the matching web release.
-3. Check the SHA, health, sign-in, and saving/reopening a build on both clients.
+3. Check the SHA, [API health](https://build-a-pc-w99e.onrender.com/actuator/health),
+   sign-in, and saving/reopening a build on both clients.
 
 The Blueprint leaves auto-deploy under dashboard control. A specific-commit deployment can disable it;
 restore your previous setting afterward. For the rubric, production deploys must match tagged releases.
 
 See [deployment setup](../README.md#deploy-the-api-on-render) for API URL, CORS and OAuth settings.
+
+## Start Docker locally or with hosted services
+
+Run commands from the repository root. Local mode starts Expo, the API, and PostgreSQL;
+the database volume is preserved by `down`.
+
+```bash
+docker compose up --build
+```
+
+Stop local mode:
+
+```bash
+docker compose down
+```
+
+Hosted mode starts Expo against the Render API, which uses the hosted Supabase database:
+
+```bash
+docker compose -f compose.yml -f compose.hosted.yml --profile hosted up --build
+```
+
+Stop hosted mode:
+
+```bash
+docker compose -f compose.yml -f compose.hosted.yml --profile hosted down
+```
+
+If startup fails with `network ... not found`, recreate the local Compose stack from the
+repository root. This removes orphaned containers and networks without deleting database data:
+
+```bash
+docker compose down --remove-orphans
+docker compose up --build
+```
 
 ## Roll back and forward
 

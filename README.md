@@ -2,6 +2,28 @@
 
 Project 3 for CST438 Software Engineering
 
+## Quick setup
+
+```bash
+git clone https://github.com/The-Fry-Guys/Build_A_PC.git
+cd Build_A_PC
+cp .env.example .env
+cp client/.env.example client/.env
+sed -e "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" -e "s|^APP_JWT_SECRET_BASE64=.*|APP_JWT_SECRET_BASE64=$(openssl rand -base64 32)|" .env > .env.tmp && mv .env.tmp .env
+```
+
+### Local API and database
+
+```bash
+docker compose up --build
+```
+
+### Hosted Render API and Supabase database
+
+```bash
+docker compose -f compose.yml -f compose.hosted.yml --profile hosted up --build
+```
+
 > **Compatibility catalog status:** the compatibility CSVs are structurally
 > aligned with V4, but their data is incomplete. In the reviewed archive, 1,985
 > of 4,973 motherboards have memory/M.2 specifications, 644 of 2,744 case fans
