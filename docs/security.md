@@ -6,10 +6,10 @@ Account deletion removes identities, reviews, and builds.
 
 | Threat | Mitigation and evidence |
 | --- | --- |
-| Access to another user's build (IDOR) | The API checks ownership. [Controller tests](../api/src/test/kotlin/com/example/demo/PCBuildControllerTest.kt) cover denial. Database-backed build persistence still needs verification. |
+| Access to another user's build (IDOR) | The API checks ownership. [Database-backed route tests](../api/src/test/kotlin/com/example/demo/PcBuildRoutesTests.kt) cover denial. |
 | Token theft or replay | One-hour JWT expiry; Android SecureStore; web sessionStorage cleared on logout. [Token tests](../api/src/test/kotlin/com/example/demo/AppTokenServiceTests.kt), [web storage](../client/src/lib/tokenStore.web.ts). JavaScript can read sessionStorage, so XSS remains a risk. Logout does not revoke stolen JWTs before expiry. |
 | Leaked credentials | API-only secrets; environment files excluded from Git and Docker builds. [Gitleaks](../.github/workflows/gitleaks.yml) scans PR history. [Request logging tests](../api/src/test/kotlin/com/example/demo/RequestLoggingFilterTests.kt) exclude headers, bodies and query strings from completion logs. |
-| Vulnerable dependencies | Commit lockfiles and review updates. [Dependabot](../.github/dependabot.yml) checks Gradle (`/api`) and npm (`/client`) weekly, with up to five open update PRs per ecosystem. The 2026-11-16 local audit reports 22 moderate transitive findings involving glob/minimatch; remediation remains follow-up work. Reviewing and merging a Dependabot PR and an automated dependency/security gate remain outstanding. |
+| Vulnerable dependencies | Commit lockfiles and review updates. [Dependabot](../.github/dependabot.yml) checks Gradle (`/api`) and npm (`/client`) weekly, with up to five open update PRs per ecosystem. The course also requires at least one Dependabot PR to be reviewed and merged; confirm that evidence in GitHub. |
 | Destructive administrator misuse | Check current database roles on every admin request and fail closed. Only trusted database operators change roles. [Authorization tests](../api/src/test/kotlin/com/example/demo/DatabaseAdminAuthorizationTests.kt) and [admin integration tests](../api/src/test/kotlin/com/example/demo/AdminDirectoryIntegrationTests.kt) cover revocation and protected mutations. |
 
 ## Authentication boundaries

@@ -37,7 +37,7 @@ curl -i https://build-a-pc-w99e.onrender.com/actuator/health
 
 Expect `200` / `UP`. Copy the returned `X-Request-ID` and search it in Render **Logs**.
 Find the `http_request` line: method, path, status, duration.
-Locally: `docker compose --profile local logs --tail 100 api` from the repo root.
+Locally: `docker compose logs --tail 100 api` from the repo root.
 Database failures report `503` / `DOWN`. Proxy-generated errors may have no application request ID.
 
 ## Ownership and admin cards

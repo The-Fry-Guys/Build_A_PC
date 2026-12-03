@@ -105,4 +105,20 @@ tasks.register('supabaseTest', Test) {
 	classpath = sourceSets.test.runtimeClasspath
 	useJUnitPlatform { includeTags 'supabase' }
 	outputs.upToDateWhen { false }
+	doFirst {
+		def required = ['DB_URL', 'DB_USER', 'DB_PASSWORD']
+		def missing = required.findAll { System.getenv(it)?.trim() == null || System.getenv(it).trim().isEmpty() }
+		if (!missing.isEmpty()) {
+			throw new GradleException("supabaseTest needs exported ${missing.join(', ')} values; it does not load .env files.")
+		}
+
+		def databaseUrl = System.getenv('DB_URL')
+		def databaseUser = System.getenv('DB_USER')
+		if (!databaseUrl.startsWith('jdbc:postgresql://')) {
+			throw new GradleException('DB_URL must be the JDBC URL copied from Supabase Connect, prefixed with jdbc:.')
+		}
+		if (databaseUrl.contains('.pooler.supabase.com') && !databaseUser.contains('.')) {
+			throw new GradleException('Shared Supabase pooler DB_USER must include the project ref, usually postgres.<project-ref>.')
+		}
+	}
 }

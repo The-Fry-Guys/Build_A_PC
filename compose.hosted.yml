@@ -1,0 +1,13 @@
+# Hosted API mode. Use with:
+# docker compose -f compose.yml -f compose.hosted.yml --profile hosted up --build
+services:
+  expo:
+    profiles: [hosted]
+    environment:
+      EXPO_PUBLIC_API_URL: https://build-a-pc-w99e.onrender.com/api/v1
+
+  api:
+    profiles: [local]
+
+  db:
+    profiles: [local]
