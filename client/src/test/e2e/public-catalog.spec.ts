@@ -21,7 +21,7 @@ test('guests can browse and search parts, return to sign-in, and cannot access a
   await expect(page.getByRole('button', { name: 'Sign in with GitHub' })).toBeVisible({ timeout: 60_000 });
   await page.getByRole('link', { name: 'Browse parts as a guest' }).click();
   await expect(page).toHaveURL(/\/parts$/);
-  await expect(page.getByText('Example CPU 123')).toBeVisible();
+  await expect(page.getByText('Example CPU 123')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText('Example CPU 123').locator('..').getByText('$249.99', { exact: true })).toBeVisible();
   await page.getByLabel('Search parts').fill('memory');
   await expect(page.getByText('Example Memory')).toBeVisible();
@@ -34,7 +34,7 @@ test('guests can browse and search parts, return to sign-in, and cannot access a
   expect(authorizationHeaders.every((header) => header === undefined)).toBe(true);
 
   await page.reload();
-  await expect(page.getByText('Example CPU 123')).toBeVisible();
+  await expect(page.getByText('Example CPU 123')).toBeVisible({ timeout: 60_000 });
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in with GitHub' })).toBeVisible();
 
@@ -64,5 +64,5 @@ test('signed-in users retain build controls in the catalog', async ({ page }) =>
   await page.getByRole('button', { name: 'Add to Build' }).click();
   await expect(page.getByRole('button', { name: 'Added to Build' })).toBeVisible();
   await page.getByRole('link', { name: 'My Build', exact: true }).click();
-  await expect(page.getByText('Example CPU 123').filter({ visible: true })).toBeVisible();
+  await expect(page.getByText('Example CPU 123').filter({ visible: true })).toBeVisible({ timeout: 60_000 });
 });

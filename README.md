@@ -189,6 +189,30 @@ From `client/`, reproduce the Expo CI steps with `npx tsc --noEmit`,
 `npx expo export --platform android --output-dir dist/android`, and
 `npx expo export --platform web --output-dir dist/web`.
 
+The JaCoCo HTML report shows overall API coverage, while the 70% API build
+gate applies to the service and authorization classes selected in
+`api/build.gradle`. Client coverage and its 70% thresholds apply to the files
+listed in `client/jest.config.cjs`, not every client screen.
+
+### Browser acceptance tests
+
+The browser suite uses a disposable local database and test-only accounts, not
+the hosted database or real OAuth sign-in. From the repository root, with Docker
+running and ports 8080 and 8081 free:
+
+```bash
+docker compose --env-file /dev/null -f compose.e2e.yml -p buildapc-e2e up --build -d
+cd client
+npx playwright install chromium
+npm run test:e2e -- --workers=1
+cd ..
+docker compose --env-file /dev/null -f compose.e2e.yml -p buildapc-e2e down
+```
+
+The tests cover guest browsing, OAuth popup setup, admin access, and a signed-in
+user saving and reopening a budgeted build. The test API issues fixture tokens;
+real GitHub and Google sign-in still require the manual configuration below.
+
 ### API tests
 
 Each running API instance uses at most 3 database connections and maintains a minimum
