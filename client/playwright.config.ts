@@ -7,7 +7,14 @@ export default defineConfig({
   timeout: 120_000,
   expect: { timeout: 10_000 },
   use: { baseURL: 'http://localhost:8081', trace: 'retain-on-failure' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', testMatch: '**/*.spec.ts', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'mobile-chromium',
+      testMatch: '**/screens.spec.ts',
+      use: { ...devices['Pixel 7'] },
+    },
+  ],
   webServer: {
     // Development dotenv modules can override the explicit test API URL in SDK 58.
     command: 'npx expo start --web --port 8081 --no-dev --clear',

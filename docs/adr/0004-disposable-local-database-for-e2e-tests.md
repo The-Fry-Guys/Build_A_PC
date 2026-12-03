@@ -1,43 +1,45 @@
-# ADR-0004: Use a disposable local database for browser acceptance tests
+# ADR-0004: Use local PostgreSQL for development and browser tests
 
 **Status:** Accepted  
 **Date:** 2026-12-02  
 **Deciders:** The-Fry-Guys  
-**Supersedes:** none; refines [ADR-0001](0001-switch-database-hosting-to-supabase.md) for E2E test environments  
-**Related PR(s):** None yet
+**Supersedes:** [ADR-0001](0001-switch-database-hosting-to-supabase.md), replacing its blanket database-hosting choice while retaining Supabase for deployed environments
+**Related PR(s):** Pending: local-first Compose change (implemented in commit `e744429`)
 
 ---
 
 ## Context
 
-ADR-0001 selects Supabase for the deployed application's database. Browser
-acceptance tests also need authenticated users and predictable catalog and build
-data, but they must not modify hosted data or depend on real OAuth providers.
-The test environment therefore needs to be isolated, reproducible, and safe to
-start and destroy locally.
+ADR-0001 selected Supabase as the database host “from the start.” The project now
+needs a local database for the default Compose development stack as well as for
+browser acceptance tests. Tests need authenticated users and predictable catalog
+and build data without modifying hosted data or depending on real OAuth providers.
+Supabase remains the database for the deployed API; local development and tests
+must be isolated from it.
 
 ## Options considered
 
 | Option | Pros | Cons |
 |---|---|---|
-| Use the hosted Supabase database | Matches the deployed environment | Risks data changes, depends on shared state, and makes tests non-reproducible |
-| Use a disposable local PostgreSQL database | Isolated, repeatable, and seeded with test fixtures | Requires Docker and local startup/cleanup |
+| Use Supabase for every environment | Matches the deployed environment | Local development and tests depend on shared hosted state and risk modifying it |
+| Use local PostgreSQL for development and tests, Supabase for the deployed API | Isolated local work; hosted deployment remains representative of production | Requires Docker locally and separate database configuration for deployment |
 | Mock the database and authentication APIs | Fast and self-contained | Does not exercise the real API, persistence, authorization, or token flow |
 
 ## Decision
 
-We will keep Supabase for deployed application environments, but run browser
-acceptance tests against a disposable local PostgreSQL database started by
-`compose.e2e.yml`. The isolated E2E API profile may issue real app JWTs only
-for seeded test identities; tests will not use hosted data or real OAuth
-provider sign-in.
+Use PostgreSQL in the local Compose development stack and a separate disposable
+PostgreSQL stack for browser acceptance tests (`compose.e2e.yml`). The deployed
+API continues to use Supabase. The isolated E2E API profile may issue real app
+JWTs only for seeded test identities; tests do not use hosted data or real OAuth
+provider sign-in. This supersedes ADR-0001's environment-wide “from the start”
+choice, not its selection of Supabase for deployed environments.
 
 ## Consequences
 
-- **Good:** E2E tests are safe, repeatable, and exercise the real API,
-  database persistence, authorization, and client flows.
-- **Bad:** Contributors need Docker, and the test stack requires explicit
-  startup and cleanup.
+- **Good:** Local development and E2E avoid hosted data; E2E exercises the real
+  API, persistence, authorization, and client flows against predictable fixtures.
+- **Bad:** Contributors need Docker, and local and hosted database settings must
+  stay distinct.
 - **Follow-up:** Keep the E2E profile guarded against production profiles and
-  hosted database URLs, maintain fixture data, and document the commands for
-  running the browser suite.
+  hosted database URLs, maintain fixture data, and add the implementing PR link
+  when it is opened.

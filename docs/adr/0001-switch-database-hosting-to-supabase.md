@@ -1,6 +1,6 @@
 # ADR-0001: Choose Supabase for Database Hosting
 
-**Status:** Accepted <br>
+**Status:** Superseded by [ADR-0004](0004-disposable-local-database-for-e2e-tests.md) <br>
 **Date:** Sprint 1 (11/4/2026) <br>
 **Deciders:** The-Fry-Guys <br>
 **Supersedes:** none <br>
