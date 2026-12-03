@@ -6,7 +6,9 @@ info:
     Implemented operations include GET /, GET /actuator/health, POST /auth/github,
     GET /me, GET /parts, GET /parts/price-range, GET /parts/{id}, POST /parts, PUT and DELETE
     /parts/{id}, GET /admin/users, PUT and DELETE /admin/users/{id},
-    GET /builds, POST /builds, GET /builds/{id}, PUT /builds/{id}, and DELETE /builds/{id}.
+    GET /builds, POST /builds, GET /builds/{id}, PUT /builds/{id}, DELETE /builds/{id},
+    GET /builds/community, GET and POST /builds/{id}/reviews, and
+    DELETE /builds/{id}/reviews/{reviewId}.
     Catalog, user, and build lists support search or pagination as documented.
     Other operations marked planned describe the planned API contract.
     Versioned API responses use application/json and errors use application/problem+json.
@@ -1270,7 +1272,7 @@ paths:
 
   /builds/community:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [ Social ]
       summary: Browse and search community PC builds
       description: >-
@@ -1303,7 +1305,7 @@ paths:
 
   /builds/{id}/reviews:
     get:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [ Social ]
       summary: List reviews and ratings for a PC build
       description: Returns paginated comments and 1-10 ratings for the specified build, newest first.
@@ -1334,7 +1336,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
-      x-implementation-status: planned
+      x-implementation-status: implemented
       tags: [ Social ]
       summary: Post a critique and 1-10 rating on a PC build
       description: >-
@@ -1371,42 +1373,42 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-    /builds/{id}/reviews/{reviewId}:
-      delete:
-        x-implementation-status: planned
-        tags: [ Social ]
-        summary: Delete a build review
-        description: >-
-          Deletes a review. Requires ownership (the review author) or an ADMIN role;
-          attempting to delete another user's review returns 403.
-        security:
-          - bearerAuth: [ ]
-        parameters:
-          - name: id
-            in: path
-            required: true
-            schema:
-              type: string
-              format: uuid
-          - name: reviewId
-            in: path
-            required: true
-            schema:
-              type: string
-              format: uuid
-        responses:
-          '204':
-            description: Review deleted; no response body
-          '400':
-            $ref: '#/components/responses/BadRequest'
-          '401':
-            $ref: '#/components/responses/Unauthorized'
-          '403':
-            $ref: '#/components/responses/Forbidden'
-          '404':
-            $ref: '#/components/responses/NotFound'
-          '500':
-            $ref: '#/components/responses/InternalServerError'
+  /builds/{id}/reviews/{reviewId}:
+    delete:
+      x-implementation-status: implemented
+      tags: [ Social ]
+      summary: Delete a build review
+      description: >-
+        Deletes a review. Requires ownership (the review author) or an ADMIN role;
+        attempting to delete another user's review returns 403.
+      security:
+        - bearerAuth: [ ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: reviewId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Review deleted; no response body
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 
   /admin/users:
     get:
