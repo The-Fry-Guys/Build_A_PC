@@ -21,6 +21,7 @@ import jakarta.persistence.criteria.Predicate
 import java.math.BigDecimal
 import java.util.UUID
 import java.time.Instant
+import org.springframework.data.domain.PageRequest
 
 /** Exposes database-backed catalog listing and part lookup routes. */
 @RestController
@@ -125,6 +126,105 @@ class CatalogPartController(
         repository.delete(part)
     }
 
+    /** Returns a bounded page of popular parts or filtered catalog results. */
+    /** Returns a bounded page of popular parts or filtered catalog results. */
+    @GetMapping
+    fun getParts(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "10") size: Int,
+        @RequestParam(required = false) q: String? = null,
+        @RequestParam(required = false) category: String? = null,
+        @RequestParam(required = false) minPrice: BigDecimal? = null,
+        @RequestParam(required = false) maxPrice: BigDecimal? = null,
+        @RequestParam(required = false) minCores: Int? = null,
+        @RequestParam(required = false) maxTdp: Int? = null,
+        @RequestParam(required = false) microarchitecture: String? = null,
+        @RequestParam(required = false) socket: String? = null,
+        @RequestParam(required = false) formFactor: String? = null,
+        @RequestParam(required = false) minMemorySlots: Int? = null,
+        @RequestParam(required = false) chipset: String? = null,
+        @RequestParam(required = false) minMemory: BigDecimal? = null,
+        @RequestParam(required = false) maxLength: BigDecimal? = null,
+        @RequestParam(required = false) minWattage: Int? = null,
+        @RequestParam(required = false) efficiency: String? = null,
+        @RequestParam(required = false) modular: String? = null,
+        @RequestParam(required = false) caseType: String? = null,
+        @RequestParam(required = false) color: String? = null,
+    ): CatalogPartPage {
+        val pageable = directoryPage(page, size)
+        validatePriceRange(minPrice, maxPrice)
+        validateSpecFilters(minCores, maxTdp, minMemorySlots, minMemory, maxLength, minWattage)
+
+        val normalizedQ = q?.trim()?.takeIf { it.isNotEmpty() }
+        val selectedCategory = category?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedMicroarch = microarchitecture?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedSocket = socket?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedFormFactor = formFactor?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedChipset = chipset?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedEfficiency = efficiency?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedModular = modular?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedCaseType = caseType?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedColor = color?.trim()?.takeIf { it.isNotEmpty() }
+
+        val hasSpecFilters = listOf<Any?>(
+            minCores, maxTdp, normalizedMicroarch,
+            normalizedSocket, normalizedFormFactor, minMemorySlots,
+            normalizedChipset, minMemory, maxLength,
+            minWattage, normalizedEfficiency, normalizedModular,
+            normalizedCaseType, normalizedColor,
+        ).any { it != null }
+
+        val parts = if (hasSpecFilters) {
+            repository.findFilteredWithSpecs(
+                q = normalizedQ,
+                category = selectedCategory,
+                minPrice = minPrice,
+                maxPrice = maxPrice,
+                minCores = minCores,
+                maxTdp = maxTdp,
+                microarchitecture = normalizedMicroarch,
+                socket = normalizedSocket,
+                formFactor = normalizedFormFactor,
+                minMemorySlots = minMemorySlots,
+                chipset = normalizedChipset,
+                minMemory = minMemory,
+                maxLength = maxLength,
+                minWattage = minWattage,
+                efficiency = normalizedEfficiency,
+                modular = normalizedModular,
+                caseType = normalizedCaseType,
+                color = normalizedColor,
+                pageable = PageRequest.of(page, size),
+            )
+        } else {
+            val search = normalizedQ?.let { directorySearch<CatalogPart>(it, "name", "category") }
+            val categoryFilter = selectedCategory?.let { selected ->
+                Specification<CatalogPart> { root, _, builder -> builder.equal(root.get<String>("category"), selected) }
+            }
+            val priceFilter = if (minPrice == null && maxPrice == null) null else Specification<CatalogPart> { root, _, builder ->
+                val price = root.get<BigDecimal>("price")
+                val predicates = mutableListOf<Predicate>(builder.isNotNull(price))
+                minPrice?.let { predicates.add(builder.greaterThanOrEqualTo(price, it)) }
+                maxPrice?.let { predicates.add(builder.lessThanOrEqualTo(price, it)) }
+                builder.and(*predicates.toTypedArray())
+            }
+            val filters = listOfNotNull(search, categoryFilter, priceFilter)
+            when {
+                search == null && selectedCategory == null && priceFilter == null -> repository.findMostUsed(pageable)
+                search == null && selectedCategory != null && priceFilter == null -> repository.findByCategory(selectedCategory, pageable)
+                else -> repository.findAll(filters.reduce { current, next -> current.and(next) }, pageable)
+            }
+        }
+
+        return CatalogPartPage(
+            content = parts.content.map { it.toResponse() },
+            page = page,
+            size = size,
+            totalElements = parts.totalElements,
+            totalPages = parts.totalPages,
+        )
+    }
+
     /** Detects subtype data that would become inconsistent if the catalog category changed. */
     private fun hasCategoryDetails(id: UUID): Boolean = jdbc.queryForObject(
         """
@@ -181,6 +281,22 @@ class CatalogPartController(
             it.signum() < 0 || it.scale().coerceAtLeast(0) > 2 || it > MAX_PRICE
         } || minPrice != null && maxPrice != null && minPrice > maxPrice
         if (invalid) throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Price range is invalid.")
+    }
+
+    /** Rejects negative numeric spec filter bounds. */
+    private fun validateSpecFilters(
+        minCores: Int?,
+        maxTdp: Int?,
+        minMemorySlots: Int?,
+        minMemory: BigDecimal?,
+        maxLength: BigDecimal?,
+        minWattage: Int?,
+    ) {
+        val hasNegativeInt = listOfNotNull(minCores, maxTdp, minMemorySlots, minWattage).any { it < 0 }
+        val hasNegativeDecimal = listOfNotNull(minMemory, maxLength).any { it.signum() < 0 }
+        if (hasNegativeInt || hasNegativeDecimal) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Spec filter bounds must be nonnegative.")
+        }
     }
 
     private companion object {
