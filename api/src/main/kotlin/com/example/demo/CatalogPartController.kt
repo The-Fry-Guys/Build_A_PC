@@ -30,48 +30,6 @@ class CatalogPartController(
     private val repository: CatalogPartRepository,
     private val jdbc: JdbcTemplate,
 ) {
-    /** Returns a bounded page of popular parts or filtered catalog results. */
-    @GetMapping
-    fun getParts(
-        @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "10") size: Int,
-        @RequestParam(required = false) q: String? = null,
-        @RequestParam(required = false) category: String? = null,
-        @RequestParam(required = false) minPrice: BigDecimal? = null,
-        @RequestParam(required = false) maxPrice: BigDecimal? = null,
-    ): CatalogPartPage {
-        // Validate the requested page before using either catalog query.
-        val pageable = directoryPage(page, size)
-        validatePriceRange(minPrice, maxPrice)
-        val search = q?.takeIf { it.isNotBlank() }
-            ?.let { directorySearch<CatalogPart>(it, "name", "category") }
-        val selectedCategory = category?.takeIf { it.isNotBlank() }
-        val categoryFilter = selectedCategory?.let { selected ->
-            Specification<CatalogPart> { root, _, builder -> builder.equal(root.get<String>("category"), selected) }
-        }
-        val priceFilter = if (minPrice == null && maxPrice == null) null else Specification<CatalogPart> { root, _, builder ->
-            val price = root.get<BigDecimal>("price")
-            val predicates = mutableListOf<Predicate>(builder.isNotNull(price))
-            minPrice?.let { predicates.add(builder.greaterThanOrEqualTo(price, it)) }
-            maxPrice?.let { predicates.add(builder.lessThanOrEqualTo(price, it)) }
-            builder.and(*predicates.toTypedArray())
-        }
-        val filters = listOfNotNull(search, categoryFilter, priceFilter)
-        val parts = when {
-            search == null && selectedCategory == null && priceFilter == null -> repository.findMostUsed(pageable)
-            search == null && selectedCategory != null && priceFilter == null -> repository.findByCategory(selectedCategory, pageable)
-            else -> repository.findAll(filters.reduce { current, next -> current.and(next) }, pageable)
-        }
-
-        return CatalogPartPage(
-            content = parts.content.map { it.toResponse() },
-            page = page,
-            size = size,
-            totalElements = parts.totalElements,
-            totalPages = parts.totalPages,
-        )
-    }
-
     /** Returns the global listed-price bounds used to scale the catalog range slider. */
     @GetMapping("/price-range")
     fun getPriceRange(): CatalogPriceRange = CatalogPriceRange(
@@ -126,7 +84,6 @@ class CatalogPartController(
         repository.delete(part)
     }
 
-    /** Returns a bounded page of popular parts or filtered catalog results. */
     /** Returns a bounded page of popular parts or filtered catalog results. */
     @GetMapping
     fun getParts(
