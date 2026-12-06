@@ -86,6 +86,7 @@ export default function PartsCatalog() {
     const [searchInput, setSearchInput] = useState('');
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('All');
+    const selectedCategory = category === 'All' ? undefined : category;
     const [priceRange, setPriceRange] = useState<{ min: number; max: number } | null>(null);
     const [specInputs, setSpecInputs] = useState<SpecFilterInputs>(EMPTY_SPECS);
     const [specs, setSpecs] = useState<SpecFilterInputs>(EMPTY_SPECS);
@@ -95,6 +96,7 @@ export default function PartsCatalog() {
         return () => clearTimeout(timeout);
     }, [specInputs]);
 
+    /** Handles the Category change */
     const handleCategoryChange = (nextCategory: string) => {
         setCategory(nextCategory);
         setSpecInputs(EMPTY_SPECS);
@@ -124,7 +126,6 @@ export default function PartsCatalog() {
     const initialPrefetchKey = useRef<string | null>(null);
     const { addPart } = useBuild();
     const { user } = useSession();
-    const selectedCategory = category === 'All' ? undefined : category;
     const priceBounds = useQuery({
         queryKey: ['catalog-price-range'],
         queryFn: getCatalogPriceRange,
