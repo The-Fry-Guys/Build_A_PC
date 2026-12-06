@@ -13,8 +13,18 @@ export interface BuildState {
   loadBuild: (id: string, name: string, budget: number | null, parts: Part[]) => void;
   addPart: (part: Part) => void;
   removePart: (partId: string) => void;
+  setQuantity: (partId: string, quantity: number) => void;
   clearBuild: () => void;
   getTotalPrice: () => number;
+}
+
+/** Categories whose physical quantities are evaluated by the compatibility rules. */
+export function supportsMultiple(category: string): boolean {
+  return ['internal-hard-drive', 'memory', 'case-fan', 'video-card'].includes(normalizeCategory(category));
+}
+
+function normalizeCategory(category: string): string {
+  return category.trim().toLowerCase().replace(/[ _]+/g, '-');
 }
 
 export const BuildContext = createContext<BuildState | null>(null);
@@ -40,10 +50,19 @@ export function useBuildState(): BuildState {
       setBudget(nextBudget ?? null);
       setSelectedParts(parts);
     },
-    addPart: (part: Part) => setSelectedParts((previous) => [
-      ...previous.filter((existing) => existing.category !== part.category),
-      part,
-    ]),
+    addPart: (part: Part) => setSelectedParts((previous) => {
+      if (supportsMultiple(part.category)) {
+        const existing = previous.find((item) => item.part_id === part.part_id);
+        return existing
+          ? previous.map((item) => item.part_id === part.part_id ? { ...item, quantity: (item.quantity ?? 1) + (part.quantity ?? 1) } : item)
+          : [...previous, { ...part, quantity: part.quantity ?? 1 }];
+      }
+      return [...previous.filter((existing) => normalizeCategory(existing.category) !== normalizeCategory(part.category)), part];
+    }),
+    setQuantity: (partId: string, quantity: number) => {
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 2147483647) return;
+      setSelectedParts((previous) => previous.map((part) => part.part_id === partId && supportsMultiple(part.category) ? { ...part, quantity } : part));
+    },
     removePart: (partId: string) => setSelectedParts((previous) => previous.filter((part) => part.part_id !== partId)),
     clearBuild: () => { setBuildId(null); setBudget(null); setSelectedParts([]); setBuildName('My Custom PC'); },
     getTotalPrice: () => selectedParts.reduce((total, part) => total + (part.price ?? 0) * (part.quantity ?? 1), 0),

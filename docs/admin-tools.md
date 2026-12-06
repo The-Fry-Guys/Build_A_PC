@@ -106,7 +106,7 @@ revocation with an already-issued token.
 The Appendix I auth test clicks Sign in with GitHub, checks the popup authorization
 URL, callback, state, and S256 PKCE challenge, then closes it. The request is intercepted
 before reaching GitHub; its public client ID is synthetic. Cancellation must not call
-the API exchange. See [the popup test](../client/e2e/auth.spec.ts).
+the API exchange. See [the popup test](../client/src/test/e2e/auth.spec.ts).
 
 From the repository root, remove the disposable stack afterward:
 

@@ -4,6 +4,7 @@ import { Session } from '../session';
 const user: AppUser = { id: 'user-1', email: 'user@example.test', display_name: 'User', role: 'USER', created_at: '2026-11-10T00:00:00Z' };
 const input = { code: 'code', codeVerifier: 'v'.repeat(43), redirectUri: 'http://localhost:8081/auth' };
 
+/** Verifies setup. */
 function setup(token: string | null = 'jwt') {
   const store = {
     get: jest.fn(async () => token),
@@ -26,6 +27,7 @@ function setup(token: string | null = 'jwt') {
   };
 }
 
+/** Verifies deferred. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });

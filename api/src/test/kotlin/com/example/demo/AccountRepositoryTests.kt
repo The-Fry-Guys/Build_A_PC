@@ -31,6 +31,7 @@ class AccountRepositoryTests {
     private lateinit var entityManager: EntityManager
 
     @Test
+    /** Verifies saves and retrieves a user and Git Hub identity. */
     fun `saves and retrieves a user and GitHub identity`() {
         val email = "${UUID.randomUUID()}@example.com"
         val providerId = UUID.randomUUID().toString()
@@ -58,6 +59,7 @@ class AccountRepositoryTests {
     }
 
     @Test
+    /** Verifies rejects duplicate user emails. */
     fun `rejects duplicate user emails`() {
         val email = "${UUID.randomUUID()}@example.com"
         users.saveAndFlush(User(email = email))
@@ -69,6 +71,7 @@ class AccountRepositoryTests {
     }
 
     @Test
+    /** Verifies rejects a provider identity assigned to a second user. */
     fun `rejects a provider identity assigned to a second user`() {
         val firstUser = users.saveAndFlush(User(email = "${UUID.randomUUID()}@example.com"))
         val secondUser = users.saveAndFlush(User(email = "${UUID.randomUUID()}@example.com"))
@@ -89,6 +92,7 @@ class AccountRepositoryTests {
     }
 
     @Test
+    /** Verifies deleting a user cascades to their identities only. */
     fun `deleting a user cascades to their identities only`() {
         val removedUser = users.saveAndFlush(User(email = "${UUID.randomUUID()}@example.com"))
         val retainedUser = users.saveAndFlush(User(email = "${UUID.randomUUID()}@example.com"))

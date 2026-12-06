@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
     ActivityIndicator,
     FlatList,
@@ -9,42 +10,23 @@ import {
     View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ApiError, CommunityBuild, getCommunityBuilds } from '../lib/api';
+import { getCommunityBuilds } from '../lib/api';
+import { useSession } from '@/auth/session-provider';
 
 export default function CommunityBuilds() {
     const router = useRouter();
+    const { user } = useSession();
     const [query, setQuery] = useState('');
     const [submittedQuery, setSubmittedQuery] = useState('');
     const [page, setPage] = useState(0);
-    const [totalPages, setTotalPages] = useState(0);
-    const [builds, setBuilds] = useState<CommunityBuild[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-
-    /** Fetches a paginated slice of community builds matching the search query. */
-    const loadBuilds = useCallback(
-        async (q: string, pageNum: number, signal?: AbortSignal) => {
-            setLoading(true);
-            setError(null);
-            try {
-                const res = await getCommunityBuilds({ q, page: pageNum, size: 10, signal });
-                setBuilds(res.content);
-                setTotalPages(res.totalPages);
-            } catch (err) {
-                if (signal?.aborted) return;
-                setError(err instanceof ApiError ? err.message : 'Failed to load community builds.');
-            } finally {
-                if (!signal?.aborted) setLoading(false);
-            }
-        },
-        [],
-    );
-
-    useEffect(() => {
-        const controller = new AbortController();
-        loadBuilds(submittedQuery, page, controller.signal);
-        return () => controller.abort();
-    }, [submittedQuery, page, loadBuilds]);
+    const buildsQuery = useQuery({
+        queryKey: ['community-builds', user?.id, submittedQuery, page],
+        queryFn: ({ signal }) => getCommunityBuilds({ q: submittedQuery, page, size: 10, signal }),
+    });
+    const builds = buildsQuery.data?.content ?? [];
+    const totalPages = buildsQuery.data?.totalPages ?? 0;
+    const loading = buildsQuery.isPending;
+    const error = buildsQuery.error?.message;
 
     /** Resets pagination to the first page and applies the trimmed search input. */
     const handleSearch = () => {

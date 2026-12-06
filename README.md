@@ -1,5 +1,18 @@
 # Build_A_PC
+
 Project 3 for CST438 Software Engineering
+
+> **Compatibility catalog status:** the compatibility CSVs are structurally
+> aligned with V4, but their data is incomplete. In the reviewed archive, 1,985
+> of 4,973 motherboards have memory/M.2 specifications, 644 of 2,744 case fans
+> lack header counts, and 80 of 368 liquid coolers lack radiator sizes. The
+> current checker also cannot verify legacy 6-pin GPU power or CPU EPS connector
+> needs, and has known missing-data handling gaps. Stage and merge the CSVs by
+> `part_id`; do not import blanks over existing values. The file
+> `catalog_part_provenance.csv` maps to columns on `catalog_parts`; it is not a
+> table in this schema. See
+> [compatibility data requirements](docs/compatibility-data-requirements.md) and
+> the [psql import script](compatibility_csv_import.sql).
 
 ## Project documentation
 
@@ -61,6 +74,45 @@ volume. Compose uses the hosted Render URL by default, overriding
 `EXPO_PUBLIC_API_URL` from `client/.env`. Use the root Compose file for both
 commands so Compose reuses the same project and ports.
 
+### Local compatibility testing with an exported catalog
+
+With Docker running, Python 3 installed, and the normal root/client environment
+files configured, run from the repository root:
+
+```bash
+python3 scripts/local-compatibility.py --start
+```
+
+The command reads `.temp/supabase-export/catalog-data.sql` and the nine CSVs in
+`.temp/compatibility_import_csvs(3)/`. Use `--dump /path/to/catalog-data.sql` and
+`--csv-dir /path/to/csv-directory` for other locations, or `--validate-only` to
+check the files without starting Docker. Exported data stays Git-ignored.
+
+The importer validates IDs and categories, loads catalog/detail records, and
+overlays the compatibility CSVs in one transaction. Re-running updates matching
+parts without duplicating them and preserves local users and builds. Provenance
+CSV fields map to `catalog_parts`; blank specifications remain unknown. The
+current local schema must contain the imported columns; older database volumes
+may need the local compatibility schema migration before importing.
+
+`--start` also builds and starts the local API and web client, explicitly selecting
+the Compose database and `http://localhost:8080/api/v1` for this run. It does not
+change hosted Supabase data or the normal hosted-API default. Open
+<http://localhost:8081> and sign in again if an existing browser session belongs
+to the hosted database.
+
+For a manual check, add **Asus PRIME B550M-A** and **HP EX900** to My Build. The
+imported board has two M.2 slots: quantities 1 and 2 should have no storage
+conflict, quantity 3 should show an M.2 capacity conflict, and decreasing back to
+2 should clear it. **AMD Ryzen 5 5600** matches that board's imported AM4 socket;
+**Intel Core i3-12100** should produce a socket conflict. Results follow the
+imported specifications; loading them does not independently verify their
+accuracy. Missing data produces warnings.
+
+Stop with `docker compose --profile local down` (without `--volumes`) to keep the
+catalog and saved builds. Run the setup command again to restart. Importer
+validation tests: `python3 -B -m unittest discover -s scripts/tests -v`.
+
 ## Deploy the API on Render
 
 The root [`render.yaml`](render.yaml) defines the API Docker service and health
@@ -88,6 +140,26 @@ and the emulator. Create and start a virtual device named `Pixel_9`. Configure t
 root `.env` and `client/.env`; Docker is not needed when the API uses the hosted
 Supabase database.
 
+The APK command checks Java before prebuild or bundling. It uses `JAVA_HOME` if
+set (including in `client/.env.local`), otherwise searches `PATH`, standard Android
+Studio installations, and common system JDK folders. It requires a full JDK with
+`javac`; Java 17–26 is accepted for the current Gradle 9.4.1 wrapper. JDK 21 is
+recommended; Android Studio's bundled Java 25 has also been tested locally.
+If Java is missing, install JDK 21 or Android Studio and retry. The script prints
+the selected Java directory and only changes the build's child environment.
+
+For nonstandard installations, add absolute paths to the Git-ignored
+`client/.env.local` (no `export`, `~`, or `$HOME`):
+
+```dotenv
+JAVA_HOME=/absolute/path/to/jdk
+ANDROID_HOME=/absolute/path/to/Android/Sdk
+```
+
+On Windows, forward slashes work, for example
+`JAVA_HOME=C:/Program Files/Android/Android Studio/jbr`. SDK installation, a
+running emulator, and Google signing-key registration are still required.
+
 1. Start **Pixel_9** in Android Studio → Device Manager.
 2. From `api/`, load the root `.env` into the shell and start the backend:
 
@@ -109,8 +181,9 @@ Supabase database.
 4. Wait for the app to open, then test GitHub sign-in, restarting the app, and
    logout. This standalone build does **not** need Metro running.
 
-The command targets Pixel_9 and permits local HTTP only to the emulator's host
-address, `10.0.2.2`. It restores normal generated network settings afterward.
+The command targets Pixel_9 and currently uses the hosted Render API. Its emulator
+network policy permits local HTTP only to `10.0.2.2`; it restores normal generated
+network settings afterward.
 The APK is saved at `client/android/app/build/outputs/apk/release/app-release.apk`.
 Rebuild with this command after code changes; this setup is for emulator testing,
 not production or physical phones.
@@ -131,6 +204,7 @@ To build the API Docker image manually, run
 
 - `curl -i http://localhost:8080/api/v1/` returns API information.
 - `curl -i http://localhost:8080/actuator/health` reports database readiness (200 UP or 503 DOWN).
+- Responses include `X-Request-ID`; find that ID in the API logs. See the concise [scenario runbook](docs/runbook.md).
 - `curl -i 'http://localhost:8080/api/v1/parts?page=0&size=10'` returns a catalog page.
 - `curl -i http://localhost:8080/api/v1/parts/{id}` returns a part by UUID.
 - [Admin tools (PRD-6)](docs/admin-tools.md) explains admin provisioning and supported app behavior.
@@ -146,9 +220,12 @@ Copy the host and username from the Supabase dashboard's Connect > Session poole
 dialog; see the [Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres).
 An `ENOIDENTIFIER` / `no tenant identifier provided` response means the pooler could
 not identify the target project; check the supplied shared-pooler username first.
-Hibernate does not create or alter the
-remote schema. The existing `catalog_parts` table must have `id`, `category`, `name`,
-`price`, and `created_at` columns as described in `docs/erd.md`.
+Hibernate does not create or alter the remote schema. The existing schema must
+match [`docs/erd.md`](docs/erd.md). In particular, apply
+`api/src/main/resources/db/migration/V4__native_compatibility_schema.sql` once to
+an existing Supabase database before deploying the compatibility endpoint; the
+application does not run this migration automatically. V4 adds nullable native
+compatibility fields and catalog provenance without deleting existing rows.
 
 The catalog and admin user directory accept `q`, `page`, and `size`:
 
@@ -164,15 +241,31 @@ These directory pages contain `content`, `page`, `size`, `totalElements`, and `t
 Page indexes start at 0; page size defaults to 10 and must be between 1 and 100.
 Catalog results sort by ID. An empty or out-of-range page returns empty content;
 invalid paging parameters return 400 Problem Details. See `docs/openapi.yaml` for
-the API contract and the compatibility endpoint still marked as planned.
+the implemented API contract, including compatibility checks.
 
 The authenticated build controller exposes `GET /api/v1/builds`, `POST /api/v1/builds`,
-`GET /api/v1/builds/{id}`, `PUT /api/v1/builds/{id}`, and `DELETE /api/v1/builds/{id}`.
+`GET /api/v1/builds/{id}`, `PUT /api/v1/builds/{id}`, `PATCH /api/v1/builds/{id}`,
+and `DELETE /api/v1/builds/{id}`.
 Build listing is paginated and returns the signed-in user's saved builds, newest first.
 Builds store an optional budget and selected parts; updates and deletion require ownership.
 Administrators can update or delete users at `/api/v1/admin/users/{id}` and update or
 delete catalog parts at `/api/v1/parts/{id}`. Part deletion is rejected while a saved
-build references that part. Compatibility scoring remains planned.
+build references that part. Saved and unsaved compatibility checks use the same rules.
+The authenticated `GET /api/v1/builds/{id}/compatibility` evaluates a saved build
+using native category-detail data without changing it. Results distinguish confirmed
+conflicts from unknowns when specifications are missing. The client also presents
+compatibility results for saved and unsaved builds. See
+[`docs/compatibility-data-requirements.md`](docs/compatibility-data-requirements.md)
+for required database fields and known schema gaps.
+
+`PATCH /api/v1/me` updates only the signed-in user's display name with
+`{"displayName":"Austin"}`. Profile editing uses PATCH; the existing PUT route is
+also supported for older clients. `PATCH /api/v1/builds/{id}` accepts
+`{"budget":500}` to change only an owned build's budget, or `{"budget":null}` to
+clear it. Empty patches are rejected. Names, parts, and quantities are preserved.
+The client uses this PATCH when finalizing a budget-only edit to a loaded saved
+build; other build edits still use PUT, and new builds use POST. Budget edits
+remain drafts until Finalize Build or Save Build is submitted. No database migration is needed.
 
 ### CI and test coverage
 
@@ -188,6 +281,30 @@ From `client/`, reproduce the Expo CI steps with `npx tsc --noEmit`,
 `npm test -- --runInBand --coverage --forceExit`,
 `npx expo export --platform android --output-dir dist/android`, and
 `npx expo export --platform web --output-dir dist/web`.
+
+The JaCoCo HTML report shows overall API coverage, while the 70% API build
+gate applies to the service and authorization classes selected in
+`api/build.gradle`. Client coverage and its 70% thresholds apply to the files
+listed in `client/jest.config.cjs`, not every client screen.
+
+### Browser acceptance tests
+
+The browser suite uses a disposable local database and test-only accounts, not
+the hosted database or real OAuth sign-in. From the repository root, with Docker
+running and ports 8080 and 8081 free:
+
+```bash
+docker compose --env-file /dev/null -f compose.e2e.yml -p buildapc-e2e up --build -d
+cd client
+npx playwright install chromium
+npm run test:e2e -- --workers=1
+cd ..
+docker compose --env-file /dev/null -f compose.e2e.yml -p buildapc-e2e down
+```
+
+The tests cover guest browsing, OAuth popup setup, admin access, and a signed-in
+user saving and reopening a budgeted build. The test API issues fixture tokens;
+real GitHub and Google sign-in still require the manual configuration below.
 
 ### API tests
 
@@ -308,3 +425,24 @@ The existing hosted Supabase schema is documented in [docs/erd.md](docs/erd.md),
 based on the team's 2026-11-09 export. It includes current defaults, nullable fields,
 category values, foreign-key behavior, and differences from the planned auth schema.
 The export is context only; do not run it as a migration or recreate hosted tables.
+
+
+## Live build compatibility
+
+Signed-in users see current-build compatibility on My Build and a compact status
+in the parts catalog. Results refresh after edits, including before the first save.
+Drives, RAM kits, case fans, and GPUs support multiple models and quantities;
+other categories keep one selection. RAM quantity counts kits, not individual modules.
+Conflicts explain the affected parts and do not block adding parts or saving drafts.
+Expand compatibility evidence for compared specifications, missing data, and alternatives.
+
+The client calls `POST /api/v1/builds/compatibility/preview` against the configured API.
+Deploy/rebuild the updated API before using this UI against Render, and apply Kyle's
+compatibility schema migrations to existing databases as documented. No additional
+schema migration is required for previewing. An API error is shown with Retry; it
+is never presented as compatibility success. Checks cover selected parts only,
+so a green result does not mean the PC is complete or every catalog fact is verified.
+
+The real-browser regression test in `client/src/test/e2e/compatibility.spec.ts` uses only the
+isolated Compose database and fixture users. It adds three M.2 drives to a two-slot
+motherboard, checks the conflict, reduces the quantity, and scans both screens with axe.

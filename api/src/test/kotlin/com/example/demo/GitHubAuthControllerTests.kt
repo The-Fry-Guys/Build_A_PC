@@ -46,6 +46,7 @@ class GitHubAuthControllerTests {
         createdAt = Instant.parse("2026-01-01T00:00:00Z"),
     )
 
+    /** Verifies request. */
     private fun request(
         requestCode: String = code,
         requestVerifier: String = verifier,
@@ -58,16 +59,19 @@ class GitHubAuthControllerTests {
         }
     """.trimIndent()
 
+    /** Verifies post Login. */
     private fun postLogin(body: String = request()) =
         mvc.post(path) {
             contentType = MediaType.APPLICATION_JSON
             content = body
         }
 
+    /** Verifies stub Git Hub. */
     private fun stubGitHub() {
         `when`(github.exchange(code, verifier, redirectUri)).thenReturn(identity)
     }
 
+    /** Verifies assert Problem. */
     private fun assertProblem(statusCode: Int, detail: String) {
         postLogin().andExpect {
             status { isEqualTo(statusCode) }
@@ -80,6 +84,7 @@ class GitHubAuthControllerTests {
     }
 
     @Test
+    /** Verifies successful login returns app token and public user fields. */
     fun `successful login returns app token and public user fields`() {
         stubGitHub()
         `when`(accounts.findOrCreate(identity)).thenReturn(user)
@@ -111,6 +116,7 @@ class GitHubAuthControllerTests {
 
     @ParameterizedTest
     @ValueSource(strings = ["code", "verifier", "redirect"])
+    /** Verifies invalid input is rejected before services run. */
     fun `invalid input is rejected before services run`(invalid: String) {
         val body = request(
             requestCode = if (invalid == "code") "" else code,
@@ -130,6 +136,7 @@ class GitHubAuthControllerTests {
 
     @ParameterizedTest
     @ValueSource(strings = ["{}", "{broken-json"])
+    /** Verifies missing fields or malformed JSON are rejected. */
     fun `missing fields or malformed JSON are rejected`(body: String) {
         postLogin(body).andExpect {
             status { isBadRequest() }
@@ -140,6 +147,7 @@ class GitHubAuthControllerTests {
     }
 
     @Test
+    /** Verifies unverified Git Hub email prevents account creation. */
     fun `unverified GitHub email prevents account creation`() {
         `when`(github.exchange(code, verifier, redirectUri))
             .thenThrow(EmailNotVerifiedException())
@@ -150,6 +158,7 @@ class GitHubAuthControllerTests {
     }
 
     @Test
+    /** Verifies account conflict prevents token issuance. */
     fun `account conflict prevents token issuance`() {
         stubGitHub()
         `when`(accounts.findOrCreate(identity))
@@ -164,6 +173,7 @@ class GitHubAuthControllerTests {
     }
 
     @Test
+    /** Verifies provider failure returns bad gateway without creating an account. */
     fun `provider failure returns bad gateway without creating an account`() {
         `when`(github.exchange(code, verifier, redirectUri))
             .thenThrow(

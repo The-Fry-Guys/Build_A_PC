@@ -2,14 +2,15 @@ import { defineConfig, devices } from '@playwright/test';
 
 /** Runs admin acceptance and OAuth popup checks without contacting providers. */
 export default defineConfig({
-  testDir: './e2e',
+  testDir: './src/test/e2e',
   fullyParallel: false,
   timeout: 120_000,
   expect: { timeout: 10_000 },
   use: { baseURL: 'http://localhost:8081', trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'npx expo start --web --port 8081',
+    // Development dotenv modules can override the explicit test API URL in SDK 58.
+    command: 'npx expo start --web --port 8081 --no-dev --clear',
     url: 'http://localhost:8081',
     reuseExistingServer: false,
     timeout: 120_000,

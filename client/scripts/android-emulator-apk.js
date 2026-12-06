@@ -1,14 +1,26 @@
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
+const { resolveAndroidJava } = require('./android-java');
 
 const expoCli = require.resolve('expo/bin/cli');
 const cwd = path.resolve(__dirname, '..');
+// Load machine-local settings before checking Java, rather than after bundling.
+require('@expo/env').load(cwd);
+let javaEnvironment;
+try {
+  javaEnvironment = resolveAndroidJava(process.env);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+console.log(`Android build Java: ${javaEnvironment.JAVA_HOME}`);
 const environment = {
-  ...process.env,
-  EXPO_PUBLIC_API_URL: 'http://10.0.2.2:8080/api/v1',
+  ...javaEnvironment,
+  EXPO_PUBLIC_API_URL: 'https://build-a-pc-w99e.onrender.com/api/v1',
   APP_ANDROID_EMULATOR_HTTP: '1',
 };
 
+/** Handles expo. */
 function expo(args, env) {
   const result = spawnSync(process.execPath, [expoCli, ...args], {
     cwd,

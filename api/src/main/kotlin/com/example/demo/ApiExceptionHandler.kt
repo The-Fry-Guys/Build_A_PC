@@ -20,16 +20,19 @@ import java.net.URI
 @RestControllerAdvice
 class ApiExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException::class)
+    /** Handles handle Resource Not Found. */
     fun handleResourceNotFound(request: HttpServletRequest): ResponseEntity<ProblemDetail> =
         response(problemDetail(HttpStatus.NOT_FOUND, "The requested resource was not found.", request))
 
     @ExceptionHandler(MethodArgumentTypeMismatchException::class)
+    /** Handles handle Invalid Parameter. */
     fun handleInvalidParameter(
         request: HttpServletRequest,
     ): ResponseEntity<ProblemDetail> =
         response(problemDetail(HttpStatus.BAD_REQUEST, "A request parameter has an invalid value.", request))
 
     @ExceptionHandler(MethodArgumentNotValidException::class)
+    /** Handles handle Validation. */
     fun handleValidation(
         exception: MethodArgumentNotValidException,
         request: HttpServletRequest,
@@ -45,22 +48,26 @@ class ApiExceptionHandler {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
+    /** Handles handle Unreadable Request. */
     fun handleUnreadableRequest(request: HttpServletRequest): ResponseEntity<ProblemDetail> =
         response(problemDetail(HttpStatus.BAD_REQUEST, "Request body is missing or malformed.", request))
 
     /** Preserves status codes, headers, and Problem Details from framework exceptions. */
     @ExceptionHandler(ErrorResponseException::class)
+    /** Handles handle Framework Error. */
     fun handleFrameworkError(
         exception: ErrorResponseException,
         request: HttpServletRequest,
     ): ResponseEntity<ProblemDetail> = frameworkResponse(exception, request)
 
     @ExceptionHandler(NoResourceFoundException::class)
+    /** Handles handle Missing Route. */
     fun handleMissingRoute(request: HttpServletRequest): ResponseEntity<ProblemDetail> =
         response(problemDetail(HttpStatus.NOT_FOUND, "The requested resource was not found.", request))
 
     /** Rejects registration with an unverified provider email. */
     @ExceptionHandler(EmailNotVerifiedException::class)
+    /** Handles handle Unverified Email. */
     fun handleUnverifiedEmail(
         exception: EmailNotVerifiedException,
         request: HttpServletRequest,
@@ -75,6 +82,7 @@ class ApiExceptionHandler {
 
     /** Directs the user to the provider already associated with their email. */
     @ExceptionHandler(ProviderConflictException::class)
+    /** Handles handle Provider Conflict. */
     fun handleProviderConflict(
         exception: ProviderConflictException,
         request: HttpServletRequest,
@@ -89,11 +97,13 @@ class ApiExceptionHandler {
 
     /** Reports unique-key and foreign-key conflicts without exposing database details. */
     @ExceptionHandler(DataIntegrityViolationException::class)
+    /** Handles handle Data Conflict. */
     fun handleDataConflict(request: HttpServletRequest): ResponseEntity<ProblemDetail> =
         response(problemDetail(HttpStatus.CONFLICT, "The requested change conflicts with existing data.", request))
 
     /** Preserves other framework HTTP errors and sanitizes unexpected server failures. */
     @ExceptionHandler(Exception::class)
+    /** Handles handle Unexpected. */
     fun handleUnexpected(
         exception: Exception,
         request: HttpServletRequest,

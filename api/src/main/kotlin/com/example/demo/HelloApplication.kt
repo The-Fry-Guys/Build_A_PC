@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController
 class HelloController {
     /** Returns the API name and version. */
     @GetMapping("", "/")
+    /** Handles index. */
     fun index() = ApiInfo(name = "Build A PC API", version = "v1")
 
 }

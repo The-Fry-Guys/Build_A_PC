@@ -1,6 +1,10 @@
 import { spawnSync } from 'node:child_process';
 
 jest.mock('node:child_process', () => ({ spawnSync: jest.fn() }));
+jest.mock('@expo/env', () => ({ load: jest.fn() }));
+jest.mock('../../../scripts/android-java', () => ({
+  resolveAndroidJava: jest.fn((env) => ({ ...env, JAVA_HOME: '/test/jdk', PATH: '/test/jdk/bin' })),
+}));
 
 const spawn = jest.mocked(spawnSync);
 let exit: jest.SpiedFunction<typeof process.exit>;
@@ -13,6 +17,7 @@ beforeEach(() => {
 });
 afterEach(() => { jest.restoreAllMocks(); });
 
+/** Verifies run. */
 function run() {
   expect(() => jest.isolateModules(() => require('../../../scripts/android-emulator-apk')))
     .toThrow('script exit');
@@ -25,7 +30,8 @@ test('generates local policy, builds Pixel release APK, and restores normal poli
   const [, prebuildArgs, prebuildOptions] = spawn.mock.calls[0];
   expect(prebuildArgs).toEqual(expect.arrayContaining(['prebuild', '--platform', 'android', '--no-install', '--no-clean']));
   expect(prebuildOptions?.env).toMatchObject({
-    APP_ANDROID_EMULATOR_HTTP: '1', EXPO_PUBLIC_API_URL: 'http://10.0.2.2:8080/api/v1',
+    APP_ANDROID_EMULATOR_HTTP: '1', EXPO_PUBLIC_API_URL: 'https://build-a-pc-w99e.onrender.com/api/v1',
+    JAVA_HOME: '/test/jdk',
   });
   expect(spawn.mock.calls[1][1]).toEqual(expect.arrayContaining([
     'run:android', '--variant', 'release', '--device', 'Pixel_9', '--no-build-cache',
@@ -60,4 +66,13 @@ test('failed cleanup reports failure instead of claiming a normal configuration'
   run();
   expect(console.error).toHaveBeenCalledWith(expect.stringContaining('cleanup failed'));
   expect(exit).toHaveBeenCalledWith(3);
+});
+
+test('missing Java exits before prebuild, bundling, or cleanup', () => {
+  const { resolveAndroidJava } = require('../../../scripts/android-java');
+  resolveAndroidJava.mockImplementationOnce(() => { throw new Error('Install JDK 21'); });
+  run();
+  expect(spawn).not.toHaveBeenCalled();
+  expect(console.error).toHaveBeenCalledWith('Install JDK 21');
+  expect(exit).toHaveBeenCalledWith(1);
 });

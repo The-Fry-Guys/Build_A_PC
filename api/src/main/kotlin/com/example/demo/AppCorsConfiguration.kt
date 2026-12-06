@@ -14,6 +14,7 @@ private const val PREFLIGHT_CACHE_SECONDS = 3600L
 class AppCorsConfiguration {
     /** Allows configured origins and Bearer/JSON headers without cross-origin cookies. */
     @Bean
+    /** Handles app Cors Configuration Source. */
     fun appCorsConfigurationSource(
         properties: AppCorsProperties,
     ): UrlBasedCorsConfigurationSource {
@@ -23,6 +24,7 @@ class AppCorsConfiguration {
                 "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS",
             )
             allowedHeaders = listOf("Authorization", "Content-Type")
+            exposedHeaders = listOf(RequestLoggingFilter.HEADER)
             allowCredentials = false
             maxAge = PREFLIGHT_CACHE_SECONDS
         }

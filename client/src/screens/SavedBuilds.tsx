@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import { useBuild } from '@/hooks/useBuild';
+import { useSession } from '@/auth/session-provider';
 import { getSavedBuild, getSavedBuilds } from '@/lib/api';
 
 const PAGE_SIZE = 20;
@@ -12,6 +13,7 @@ const PAGE_SIZE = 20;
 export default function SavedBuilds() {
     const router = useRouter();
     const queryClient = useQueryClient();
+    const { user } = useSession();
     const { loadBuild } = useBuild();
     const [searchInput, setSearchInput] = useState('');
     const [search, setSearch] = useState('');
@@ -36,7 +38,7 @@ export default function SavedBuilds() {
         setEditError('');
         try {
             const detail = await queryClient.fetchQuery({
-                queryKey: ['saved-build', id],
+                queryKey: ['saved-build', user?.id, id],
                 queryFn: () => getSavedBuild(id),
             });
             loadBuild(detail.id, detail.name, detail.budget, detail.parts.map((part) => ({
@@ -47,7 +49,7 @@ export default function SavedBuilds() {
                 created_at: part.created_at,
                 quantity: part.quantity,
             })));
-            router.push('/alex-pc' as Href);
+            router.push('/my-build' as Href);
         } catch (error) {
             setEditError(error instanceof Error ? error.message : 'Could not load this build.');
         } finally {
@@ -71,7 +73,7 @@ export default function SavedBuilds() {
                         <Text style={styles.buildName}>{build.name}</Text>
                         <Text style={styles.detail}>Budget: {build.budget == null ? 'Not set' : `$${build.budget.toFixed(2)}`}</Text>
                         <Text style={styles.detail}>Price: {build.total_price === null ? 'Unavailable' : `$${build.total_price.toFixed(2)}`}</Text>
-                        <Text style={styles.detail}>Compatibility score: <Text style={styles.notImplemented}>not implemented yet</Text></Text>
+                        <Text style={styles.detail}>Compatibility: <Text style={styles.notImplemented}>open Edit Build for live checks</Text></Text>
                         <TouchableOpacity accessibilityRole="button" disabled={editingId !== null} style={styles.button} onPress={() => { void editBuild(build.build_id); }}>
                             <Text style={styles.buttonText}>{editingId === build.build_id ? 'Loading…' : 'Edit Build'}</Text>
                         </TouchableOpacity>

@@ -11,6 +11,7 @@ class PostgresTestConfiguration {
     /** Supplies dynamically mapped connection details; no hosted database or fixed port is used. */
     @Bean
     @ServiceConnection
+    /** Verifies postgres. */
     fun postgres(): PostgreSQLContainer = PostgreSQLContainer("postgres:16")
         .withDatabaseName("buildapc_test")
         .withUsername("buildapc")

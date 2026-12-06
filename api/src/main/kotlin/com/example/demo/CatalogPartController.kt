@@ -32,6 +32,7 @@ class CatalogPartController(
 ) {
     /** Returns the global listed-price bounds used to scale the catalog range slider. */
     @GetMapping("/price-range")
+    /** Handles get Price Range. */
     fun getPriceRange(): CatalogPriceRange = CatalogPriceRange(
         minPrice = repository.findMinimumPrice(),
         maxPrice = repository.findMaximumPrice(),
@@ -39,6 +40,7 @@ class CatalogPartController(
 
     /** Returns the requested catalog part or reports a missing resource. */
     @GetMapping("/{id}")
+    /** Handles get Part. */
     fun getPart(@PathVariable id: UUID): PartResponse =
         repository.findById(id).orElseThrow { ResourceNotFoundException() }.toResponse()
 
@@ -46,12 +48,14 @@ class CatalogPartController(
     @PostMapping(consumes = [MediaType.APPLICATION_JSON_VALUE])
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
+    /** Handles create Part. */
     fun createPart(@RequestBody request: CatalogPartWriteRequest): PartResponse =
         repository.saveAndFlush(request.toEntity()).toResponse()
 
     /** Replaces editable catalog fields while retaining the stable ID and creation time. */
     @PutMapping("/{id}", consumes = [MediaType.APPLICATION_JSON_VALUE])
     @Transactional
+    /** Handles update Part. */
     fun updatePart(@PathVariable id: UUID, @RequestBody request: CatalogPartWriteRequest): PartResponse {
         val part = repository.findById(id).orElseThrow { ResourceNotFoundException() }
         val validated = request.toEntity()
@@ -71,6 +75,7 @@ class CatalogPartController(
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
+    /** Handles delete Part. */
     fun deletePart(@PathVariable id: UUID) {
         val part = repository.findByIdForUpdate(id) ?: throw ResourceNotFoundException()
         val references = jdbc.queryForObject(
@@ -221,6 +226,7 @@ class CatalogPartController(
         id,
     ) ?: false
 
+    /** Handles to Entity. */
     private fun CatalogPartWriteRequest.toEntity(): CatalogPart {
         val normalizedCategory = category.trim()
         val normalizedName = name.trim()

@@ -9,6 +9,7 @@ import GitHubProvider from '@/auth/github-provider';
 
 SplashScreen.preventAutoHideAsync();
 
+/** Handles Tab Layout. */
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   return (

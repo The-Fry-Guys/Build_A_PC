@@ -98,4 +98,30 @@ describe('useBuild Hook', () => {
         expect(result.current.selectedParts).toEqual([]);
         expect(result.current.getTotalPrice()).toBe(0);
     });
+    it('keeps distinct drives, increments repeated drives and round-trips quantities', async () => {
+        const { result } = await renderHook(() => useBuild());
+        const first = { part_id: 'ssd-1', category: 'internal-hard-drive', name: 'SSD 1', price: 50 };
+        const second = { ...first, part_id: 'ssd-2', name: 'SSD 2' };
+        await act(async () => { result.current.addPart(first); result.current.addPart(first); result.current.addPart(second); });
+        expect(result.current.selectedParts).toHaveLength(2);
+        expect(result.current.selectedParts[0].quantity).toBe(2);
+        expect(result.current.getTotalPrice()).toBe(150);
+        await act(async () => result.current.setQuantity('ssd-1', 3));
+        expect(result.current.getTotalPrice()).toBe(200);
+        const selected = result.current.selectedParts;
+        await act(async () => { result.current.clearBuild(); result.current.loadBuild('saved', 'Restored', 500, selected); });
+        expect(result.current.selectedParts).toEqual(selected);
+        expect(result.current.buildId).toBe('saved');
+        await act(async () => result.current.setQuantity('ssd-1', 0));
+        expect(result.current.selectedParts[0].quantity).toBe(3);
+    });
+
+    it.each(['memory', 'case-fan', 'video-card'])('supports quantities for %s', async category => {
+        const { result } = await renderHook(() => useBuild());
+        const part = { part_id: 'repeat', category, name: category, price: 10 };
+        await act(async () => { result.current.addPart(part); result.current.addPart(part); });
+        expect(result.current.selectedParts[0].quantity).toBe(2);
+        expect(result.current.getTotalPrice()).toBe(20);
+    });
+
 });

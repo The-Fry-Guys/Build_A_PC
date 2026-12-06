@@ -1,0 +1,66 @@
+name: Playwright
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Playwright end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      CI: "true"
+      EXPO_NO_DOTENV: "1"
+      PLAYWRIGHT_HTML_OPEN: never
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        working-directory: client
+        run: npm ci
+
+      - name: Install Chromium and browser dependencies
+        working-directory: client
+        run: npx playwright install --with-deps chromium
+
+      - name: Start API and database and wait for health
+        run: >
+          docker compose --env-file /dev/null -f compose.e2e.yml
+          up --build --wait --wait-timeout 180
+
+      - name: Run Playwright
+        working-directory: client
+        run: npm run test:e2e -- --workers=1 --reporter=line,html
+
+      - name: Show API and database logs on failure
+        if: failure()
+        run: docker compose -f compose.e2e.yml logs --no-color
+
+      - name: Save test report and failure traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            client/playwright-report/
+            client/test-results/
+          retention-days: 7
+
+      - name: Stop test containers
+        if: always()
+        run: docker compose -f compose.e2e.yml down --volumes

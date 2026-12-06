@@ -30,11 +30,13 @@ class ApiErrorContractTests @Autowired constructor(private val mvc: MockMvc) {
 
     /** Verifies that a catalog query failure returns sanitized HTTP 500 Problem Details. */
     @Test
+    /** Verifies catalog failure returns documented server error. */
     fun `catalog failure returns documented server error`() {
         `when`(repository.findMostUsed(any(Pageable::class.java) ?: Pageable.unpaged()))
             .thenThrow(DataAccessResourceFailureException("private database connection information"))
         mvc.get("/api/v1/parts").andExpect {
             status { isInternalServerError() }
+            header { exists("X-Request-ID") }
             content { contentTypeCompatibleWith("application/problem+json") }
             jsonPath("$.type") { value("about:blank") }
             jsonPath("$.title") { value("Internal Server Error") }
@@ -46,6 +48,7 @@ class ApiErrorContractTests @Autowired constructor(private val mvc: MockMvc) {
 
     /** Verifies that a failed part lookup returns HTTP 500 rather than HTTP 404. */
     @Test
+    /** Verifies part lookup failure returns documented server error. */
     fun `part lookup failure returns documented server error`() {
         val id = UUID.fromString("11111111-1111-1111-1111-111111111111")
         `when`(repository.findById(id))
@@ -63,6 +66,7 @@ class ApiErrorContractTests @Autowired constructor(private val mvc: MockMvc) {
 
     /** Verifies that unsupported HTTP methods preserve HTTP 405 and the Allow header. */
     @Test
+    /** Verifies unsupported method returns method not allowed. */
     fun `unsupported method returns method not allowed`() {
         mvc.post("/api/v1/").andExpect {
             status { isMethodNotAllowed() }
@@ -78,6 +82,7 @@ class ApiErrorContractTests @Autowired constructor(private val mvc: MockMvc) {
     /** Verifies that successful API responses cannot negotiate undocumented content types. */
     @ParameterizedTest
     @ValueSource(strings = ["text/plain", "application/problem+json"])
+    /** Verifies unsupported response format returns not acceptable. */
     fun `unsupported response format returns not acceptable`(mediaType: String) {
         mvc.get("/api/v1/") { accept = MediaType.parseMediaType(mediaType) }.andExpect {
             status { isNotAcceptable() }
@@ -91,6 +96,7 @@ class ApiErrorContractTests @Autowired constructor(private val mvc: MockMvc) {
 
     /** Verifies that unknown routes return HTTP 404 Problem Details. */
     @Test
+    /** Verifies missing route returns not found. */
     fun `missing route returns not found`() {
         mvc.get("/api/v1/does-not-exist").andExpect {
             status { isNotFound() }

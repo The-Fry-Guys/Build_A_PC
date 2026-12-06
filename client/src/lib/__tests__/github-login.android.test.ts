@@ -84,6 +84,7 @@ afterEach(async () => {
   else process.env.EXPO_PUBLIC_GITHUB_ANDROID_CLIENT_ID = originalClientId;
 });
 
+/** Verifies tree. */
 const tree = (callback = false) => createElement(GitHubProvider, null,
   createElement(callback ? AuthCallback : GitHubLogin));
 

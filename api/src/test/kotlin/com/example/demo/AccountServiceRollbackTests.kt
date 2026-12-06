@@ -34,12 +34,14 @@ class AccountServiceRollbackTests {
 
     /** Removes test data even if a regression leaves a committed user behind. */
     @AfterEach
+    /** Verifies clean Up. */
     fun cleanUp() {
         // Also removes identities through the database cascade.
         jdbc.update("DELETE FROM public.users WHERE email = ?", email)
     }
 
     @Test
+    /** Verifies identity save failure rolls back the newly inserted user. */
     fun `identity save failure rolls back the newly inserted user`() {
         val failure = IllegalStateException("Simulated identity write failure")
 

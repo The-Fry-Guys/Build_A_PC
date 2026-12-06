@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator,
 import { tokenStore } from '@/lib/tokenStore';
 import { getMe, updateProfile, deleteAccount, AppUser, ApiError } from '@/lib/api';
 
+/** Handles User Profile. */
 export default function UserProfile() {
     const [user, setUser] = useState<AppUser | null>(null);
     const [displayName, setDisplayName] = useState('');

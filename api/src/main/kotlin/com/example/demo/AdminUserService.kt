@@ -11,6 +11,7 @@ import java.util.UUID
 class AdminUserService(private val users: UserRepository) {
     /** Searches the full user directory and maps only the documented profile fields. */
     @Transactional(readOnly = true)
+    /** Handles list Users. */
     fun listUsers(q: String?, page: Int, size: Int): AdminUserPage {
         val pageable = directoryPage(page, size)
         val result = if (q.isNullOrBlank()) users.findAll(pageable)
@@ -22,6 +23,7 @@ class AdminUserService(private val users: UserRepository) {
 
     /** Updates documented profile fields while preserving role and creation time. */
     @Transactional
+    /** Handles update User. */
     fun updateUser(id: UUID, request: AdminUserUpdateRequest): AuthUserResponse {
         val email = request.email.trim()
         val displayName = request.displayName?.trim()?.ifEmpty { null }
@@ -40,6 +42,7 @@ class AdminUserService(private val users: UserRepository) {
 
     /** Deletes a user only when it is not the currently authenticated administrator. */
     @Transactional
+    /** Handles delete User. */
     fun deleteUser(id: UUID, currentUserId: UUID) {
         if (id == currentUserId) {
             throw ResponseStatusException(HttpStatus.CONFLICT, "You cannot delete the currently authenticated account.")
@@ -48,6 +51,7 @@ class AdminUserService(private val users: UserRepository) {
         users.delete(user)
     }
 
+    /** Handles or Zero. */
     private fun Int?.orZero() = this ?: 0
 
     private companion object {

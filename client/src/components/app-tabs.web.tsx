@@ -16,6 +16,7 @@ import { useSession } from '@/auth/session-provider';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
+/** Handles App Tabs. */
 export default function AppTabs() {
   const { user } = useSession();
   return (
@@ -29,7 +30,7 @@ export default function AppTabs() {
           <TabTrigger name="parts" href={'/parts' as Href} asChild>
             <TabButton>Parts</TabButton>
           </TabTrigger>
-          <TabTrigger name="alex-pc" href={'/alex-pc' as Href} asChild>
+          <TabTrigger name="my-build" href={'/my-build' as Href} asChild>
             <TabButton hidden={!user}>My Build</TabButton>
           </TabTrigger>
           <TabTrigger name="builds" href={'/builds' as Href} asChild>
@@ -68,6 +69,7 @@ export function TabButton({ children, isFocused, hidden, ...props }: TabButtonPr
   );
 }
 
+/** Handles Custom Tab List. */
 export function CustomTabList(props: TabListProps) {
   return (
     <View {...props} style={styles.tabListContainer}>

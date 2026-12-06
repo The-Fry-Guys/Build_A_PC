@@ -34,3 +34,9 @@ services:
         sync: false
       - key: GITHUB_ANDROID_REDIRECT_URI
         sync: false
+      - key: GOOGLE_WEB_CLIENT_ID
+        sync: false
+      - key: GOOGLE_WEB_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_WEB_REDIRECT_URI
+        sync: false

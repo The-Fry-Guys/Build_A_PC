@@ -39,6 +39,7 @@ class CorsTests {
 
     @ParameterizedTest
     @ValueSource(strings = ["http://localhost:8081", "https://web.buildapc.test"])
+    /** Verifies allowed preflight succeeds without authentication. */
     fun `allowed preflight succeeds without authentication`(origin: String) {
         mvc.options("/api/v1/me") {
             header("Origin", origin)
@@ -49,6 +50,7 @@ class CorsTests {
             header {
                 string("Access-Control-Allow-Origin", origin)
                 string("Access-Control-Allow-Headers", "Authorization")
+                string("Access-Control-Expose-Headers", "X-Request-ID")
                 doesNotExist("Access-Control-Allow-Credentials")
             }
         }
@@ -57,6 +59,7 @@ class CorsTests {
     }
 
     @Test
+    /** Verifies JSON login preflight succeeds without authentication. */
     fun `JSON login preflight succeeds without authentication`() {
         mvc.options("/api/v1/auth/github") {
             header("Origin", "http://localhost:8081")
@@ -75,6 +78,7 @@ class CorsTests {
 
     @ParameterizedTest
     @ValueSource(strings = ["https://unknown.example", "http://localhost:8082", "null"])
+    /** Verifies unapproved origins are rejected. */
     fun `unapproved origins are rejected`(origin: String) {
         mvc.options("/api/v1/me") {
             header("Origin", origin)
@@ -88,6 +92,7 @@ class CorsTests {
     }
 
     @Test
+    /** Verifies unapproved request headers are rejected. */
     fun `unapproved request headers are rejected`() {
         mvc.options("/api/v1/me") {
             header("Origin", "http://localhost:8081")
@@ -102,6 +107,7 @@ class CorsTests {
     }
 
     @Test
+    /** Verifies unauthorized response retains CORS headers. */
     fun `unauthorized response retains CORS headers`() {
         mvc.get("/api/v1/me") {
             header("Origin", "http://localhost:8081")
@@ -115,6 +121,7 @@ class CorsTests {
     }
 
     @Test
+    /** Verifies forbidden response retains CORS headers. */
     fun `forbidden response retains CORS headers`() {
         val jwt = Jwt.withTokenValue("test-token")
             .header("alg", "HS256")

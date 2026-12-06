@@ -68,6 +68,8 @@ allOpen {
 
 tasks.named('test') {
 	useJUnitPlatform { excludeTags 'supabase' }
+	// Keep JDBC startup independent of host timezone aliases and container tzdata.
+	systemProperty 'user.timezone', 'UTC'
 	finalizedBy tasks.named('jacocoTestReport')
 }
 

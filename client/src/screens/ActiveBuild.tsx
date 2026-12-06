@@ -1,17 +1,24 @@
 import React, { useState } from 'react';
 import { useRouter, type Href } from 'expo-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import { useBuild } from '@/hooks/useBuild';
-import { createSavedBuild, updateSavedBuild } from '@/lib/api';
+import { useSession } from '@/auth/session-provider';
+import { createSavedBuild, getSavedBuild, updateSavedBuild } from '@/lib/api';
+import BuildCompatibilityPanel from '@/components/build-compatibility';
+import { useBuildCompatibility } from '@/hooks/use-build-compatibility';
+import { supportsMultiple } from '@/hooks/build-context';
 import type { Part } from '@/types/build';
 
 /** Shows the active PC build, its budget status, and saved-build actions. */
 export default function ActiveBuild() {
     const router = useRouter();
     const queryClient = useQueryClient();
-    const { buildId, budget, selectedParts, buildName, setBudget, setBuildId, setBuildName, removePart, getTotalPrice } = useBuild();
+    const { user } = useSession();
+    const { buildId, budget, selectedParts, buildName, setBudget, setBuildId, setBuildName, removePart, setQuantity, getTotalPrice } = useBuild();
+    const compatibility = useBuildCompatibility();
+    const affected = new Set(compatibility.data?.checks.filter(check => check.outcome !== 'COMPATIBLE').flatMap(check => check.part_ids) ?? []);
     const [budgetOpen, setBudgetOpen] = useState(false);
     const [budgetText, setBudgetText] = useState(budget === null ? '' : String(budget));
     const [budgetError, setBudgetError] = useState('');
@@ -20,6 +27,12 @@ export default function ActiveBuild() {
     const [saveError, setSaveError] = useState('');
     const total = getTotalPrice();
     const budgetColor = budget === null ? '#536174' : total > budget ? '#b42318' : budget - total <= 100 ? '#9a6700' : '#188038';
+    // Keep a subscribed baseline while editing; inactive queries are collected immediately.
+    const savedBuild = useQuery({
+        queryKey: ['saved-build', user?.id, buildId],
+        queryFn: () => getSavedBuild(buildId!),
+        enabled: user !== null && buildId !== null,
+    });
     const saveBuild = useMutation({
         mutationFn: (name: string) => {
             const input = {
@@ -27,7 +40,9 @@ export default function ActiveBuild() {
                 budget,
                 parts: selectedParts.map((part) => ({ partId: part.part_id, quantity: part.quantity ?? 1 })),
             };
-            return buildId ? updateSavedBuild(buildId, input) : createSavedBuild(input);
+            return buildId
+                ? updateSavedBuild(buildId, input, savedBuild.data)
+                : createSavedBuild(input);
         },
         onSuccess: (saved) => {
             setBuildId(saved.id);
@@ -35,7 +50,7 @@ export default function ActiveBuild() {
             setFinalizeOpen(false);
             setSaveError('');
             void queryClient.invalidateQueries({ queryKey: ['saved-builds'] });
-            void queryClient.invalidateQueries({ queryKey: ['saved-build', saved.id] });
+            void queryClient.invalidateQueries({ queryKey: ['saved-build', user?.id, saved.id] });
             router.push('/builds' as Href);
         },
         onError: (error) => setSaveError(error instanceof Error ? error.message : 'Could not save this build.'),
@@ -65,12 +80,19 @@ export default function ActiveBuild() {
 
     /** Renders one selected catalog part with its current quantity and remove action. */
     const renderSelectedPart = (item: Part) => (
-        <View key={item.part_id} style={styles.card}>
+        <View key={item.part_id} style={[styles.card, affected.has(item.part_id) && { borderColor: '#9a6700', borderWidth: 2 }]}>
             <View style={styles.cardInfo}>
                 <Text style={styles.category}>{item.category}</Text>
                 <Text style={styles.name}>{item.name}</Text>
                 <Text style={styles.price}>{item.price == null ? 'Price unavailable' : `$${((item.price ?? 0) * (item.quantity ?? 1)).toFixed(2)}`}</Text>
-                {(item.quantity ?? 1) > 1 && <Text style={styles.quantity}>Quantity: {item.quantity}</Text>}
+                <Text style={styles.quantity}>Quantity: {item.quantity ?? 1}{item.category.toLowerCase() === 'memory' ? ' kit(s)' : ''}</Text>
+                {affected.has(item.part_id) && <Text style={styles.error}>Compatibility issue — see details above</Text>}
+                {supportsMultiple(item.category) && <View style={styles.actions}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Decrease quantity of ${item.name}`} disabled={(item.quantity ?? 1) <= 1}
+                        style={styles.secondaryButton} onPress={() => setQuantity(item.part_id, (item.quantity ?? 1) - 1)}><Text style={styles.secondaryButtonText}>−</Text></TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Increase quantity of ${item.name}`} disabled={(item.quantity ?? 1) >= 2147483647}
+                        style={styles.secondaryButton} onPress={() => setQuantity(item.part_id, (item.quantity ?? 1) + 1)}><Text style={styles.secondaryButtonText}>+</Text></TouchableOpacity>
+                </View>}
             </View>
             <TouchableOpacity accessibilityRole="button" style={styles.removeButton} onPress={() => removePart(item.part_id)}>
                 <Text style={styles.removeButtonText}>Remove</Text>
@@ -103,6 +125,8 @@ export default function ActiveBuild() {
                 <TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={() => { setBudgetError(''); setBudgetOpen(false); }}><Text style={styles.secondaryButtonText}>Cancel</Text></TouchableOpacity>
             </View>
         </View>}
+
+        <BuildCompatibilityPanel />
 
         {selectedParts.length === 0
             ? <Text style={styles.emptyText}>No parts selected yet. Go to the catalog to add parts.</Text>
