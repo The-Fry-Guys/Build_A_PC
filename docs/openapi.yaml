@@ -1114,7 +1114,10 @@ paths:
       x-implementation-status: implemented
       tags: [ Parts ]
       summary: Search and filter PC parts
-      description: Public database search with optional category and inclusive price bounds. Unfiltered results prioritize popular parts.
+      description: >-
+        Public catalog search with optional category, inclusive price bounds, and hardware specification filters.
+        Results must satisfy all supplied filters. A specification filter excludes parts missing that specification.
+        Unfiltered results prioritize popular parts. Results with hardware filters sort by name, then ID.
       parameters:
         - $ref: '#/components/parameters/Search'
         - $ref: '#/components/parameters/Page'
@@ -1138,6 +1141,86 @@ paths:
           schema:
             type: number
             minimum: 0
+        - name: minCores
+          in: query
+          description: Inclusive minimum CPU core count.
+          schema:
+            type: integer
+            minimum: 0
+            format: int32
+        - name: maxTdp
+          in: query
+          description: Inclusive maximum CPU thermal design power in watts.
+          schema:
+            type: integer
+            minimum: 0
+            format: int32
+        - name: microarchitecture
+          in: query
+          description: Case-insensitive CPU microarchitecture match.
+          schema:
+            type: string
+        - name: socket
+          in: query
+          description: Case-insensitive exact motherboard socket match.
+          schema:
+            type: string
+        - name: formFactor
+          in: query
+          description: Case-insensitive exact motherboard form factor match.
+          schema:
+            type: string
+        - name: minMemorySlots
+          in: query
+          description: Inclusive minimum motherboard memory slot count.
+          schema:
+            type: integer
+            minimum: 0
+            format: int32
+        - name: chipset
+          in: query
+          description: Case-insensitive video card chipset match.
+          schema:
+            type: string
+        - name: minMemory
+          in: query
+          description: Inclusive minimum video memory in GB.
+          schema:
+            type: number
+            minimum: 0
+        - name: maxLength
+          in: query
+          description: Inclusive maximum video card length in mm.
+          schema:
+            type: number
+            minimum: 0
+        - name: minWattage
+          in: query
+          description: Inclusive minimum power supply wattage.
+          schema:
+            type: integer
+            minimum: 0
+            format: int32
+        - name: efficiency
+          in: query
+          description: Case-insensitive exact power supply efficiency match.
+          schema:
+            type: string
+        - name: modular
+          in: query
+          description: Case-insensitive exact power supply modularity match.
+          schema:
+            type: string
+        - name: caseType
+          in: query
+          description: Case-insensitive case type match.
+          schema:
+            type: string
+        - name: color
+          in: query
+          description: Case-insensitive case color match.
+          schema:
+            type: string
       responses:
         '200':
           description: A page of parts

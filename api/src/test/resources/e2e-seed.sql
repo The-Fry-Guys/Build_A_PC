@@ -6,6 +6,8 @@ INSERT INTO public.users (id, email, display_name, role) VALUES
 INSERT INTO public.catalog_parts (id, category, name, price) VALUES
 ('33333333-3333-3333-3333-333333333333', 'cpu', 'Demo CPU', 199.99),
 ('44444444-4444-4444-4444-444444444444', 'memory', 'Demo Memory', NULL);
+INSERT INTO public.cpu_details (part_id, core_count)
+VALUES ('33333333-3333-3333-3333-333333333333', 8);
 
 
 -- Compatibility vertical slice: one two-slot board and one repeatable M.2 SSD.

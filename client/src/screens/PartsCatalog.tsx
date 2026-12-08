@@ -16,17 +16,117 @@ const CATEGORIES = [
     'thermal-paste', 'ups', 'video-card', 'webcam', 'wired-network-card', 'wireless-network-card',
 ];
 
+interface SpecFilterInputs {
+    minCores: string;
+    maxTdp: string;
+    microarchitecture: string;
+    socket: string;
+    formFactor: string;
+    minMemorySlots: string;
+    chipset: string;
+    minMemory: string;
+    maxLength: string;
+    minWattage: string;
+    efficiency: string;
+    modular: string;
+    caseType: string;
+    color: string;
+}
+
+const EMPTY_SPECS: SpecFilterInputs = {
+    minCores: '', maxTdp: '', microarchitecture: '',
+    socket: '', formFactor: '', minMemorySlots: '',
+    chipset: '', minMemory: '', maxLength: '',
+    minWattage: '', efficiency: '', modular: '',
+    caseType: '', color: '',
+};
+
+const SPEC_FILTER_FIELDS: Record<string, Array<{ key: keyof SpecFilterInputs; placeholder: string; numeric?: boolean }>> = {
+    cpu: [
+        { key: 'minCores', placeholder: 'Min cores', numeric: true },
+        { key: 'maxTdp', placeholder: 'Max TDP (W)', numeric: true },
+        { key: 'microarchitecture', placeholder: 'Architecture (e.g. Zen 4)' },
+    ],
+    motherboard: [
+        { key: 'socket', placeholder: 'Socket (e.g. AM5)' },
+        { key: 'formFactor', placeholder: 'Form factor (e.g. ATX)' },
+        { key: 'minMemorySlots', placeholder: 'Min RAM slots', numeric: true },
+    ],
+    'video-card': [
+        { key: 'chipset', placeholder: 'Chipset (e.g. RTX 4070)' },
+        { key: 'minMemory', placeholder: 'Min VRAM (GB)', numeric: true },
+        { key: 'maxLength', placeholder: 'Max length (mm)', numeric: true },
+    ],
+    'power-supply': [
+        { key: 'minWattage', placeholder: 'Min wattage (W)', numeric: true },
+        { key: 'efficiency', placeholder: 'Efficiency (e.g. 80+ Gold)' },
+        { key: 'modular', placeholder: 'Modular (Full/Semi/No)' },
+    ],
+    case: [
+        { key: 'caseType', placeholder: 'Type (e.g. ATX Mid Tower)' },
+        { key: 'color', placeholder: 'Color (e.g. Black)' },
+    ],
+};
+
+function parseNonNegativeInt(value: string): number | undefined {
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    const parsed = Number(trimmed);
+    return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+function parseNonNegativeFloat(value: string): number | undefined {
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
 /** Displays a searchable, category-filtered catalog of public PC parts. */
 export default function PartsCatalog() {
     const [searchInput, setSearchInput] = useState('');
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('All');
+    const selectedCategory = category === 'All' ? undefined : category;
     const [priceRange, setPriceRange] = useState<{ min: number; max: number } | null>(null);
+    const [specInputs, setSpecInputs] = useState<SpecFilterInputs>(EMPTY_SPECS);
+    const [specs, setSpecs] = useState<SpecFilterInputs>(EMPTY_SPECS);
+
+    useEffect(() => {
+        const timeout = setTimeout(() => setSpecs(specInputs), 250);
+        return () => clearTimeout(timeout);
+    }, [specInputs]);
+
+    /** Handles the Category change */
+    const handleCategoryChange = (nextCategory: string) => {
+        setCategory(nextCategory);
+        setSpecInputs(EMPTY_SPECS);
+        setSpecs(EMPTY_SPECS);
+    };
+
+    const parsedSpecs = useMemo(() => ({
+        minCores: parseNonNegativeInt(specs.minCores),
+        maxTdp: parseNonNegativeInt(specs.maxTdp),
+        microarchitecture: specs.microarchitecture.trim() || undefined,
+        socket: specs.socket.trim() || undefined,
+        formFactor: specs.formFactor.trim() || undefined,
+        minMemorySlots: parseNonNegativeInt(specs.minMemorySlots),
+        chipset: specs.chipset.trim() || undefined,
+        minMemory: parseNonNegativeFloat(specs.minMemory),
+        maxLength: parseNonNegativeFloat(specs.maxLength),
+        minWattage: parseNonNegativeInt(specs.minWattage),
+        efficiency: specs.efficiency.trim() || undefined,
+        modular: specs.modular.trim() || undefined,
+        caseType: specs.caseType.trim() || undefined,
+        color: specs.color.trim() || undefined,
+    }), [specs]);
+
+    const hasSpecFilters = Object.values(parsedSpecs).some((v) => v !== undefined);
+    const activeSpecFields = selectedCategory ? SPEC_FILTER_FIELDS[selectedCategory] : undefined;
     const [addedPartId, setAddedPartId] = useState<string | null>(null);
     const initialPrefetchKey = useRef<string | null>(null);
     const { addPart } = useBuild();
     const { user } = useSession();
-    const selectedCategory = category === 'All' ? undefined : category;
     const priceBounds = useQuery({
         queryKey: ['catalog-price-range'],
         queryFn: getCatalogPriceRange,
@@ -34,7 +134,7 @@ export default function PartsCatalog() {
     });
     const domainMin = priceBounds.data?.min_price ?? 0;
     const domainMax = priceBounds.data?.max_price ?? domainMin;
-    const filterKey = `${search}\u0000${selectedCategory ?? ''}\u0000${priceRange?.min ?? ''}\u0000${priceRange?.max ?? ''}`;
+    const filterKey = `${search}\u0000${selectedCategory ?? ''}\u0000${priceRange?.min ?? ''}\u0000${priceRange?.max ?? ''}\u0000${JSON.stringify(parsedSpecs)}`;
 
     useEffect(() => {
         const timeout = setTimeout(() => setSearch(searchInput.trim()), 250);
@@ -42,12 +142,13 @@ export default function PartsCatalog() {
     }, [searchInput]);
 
     const catalog = useInfiniteQuery({
-        queryKey: ['catalog-parts', search, selectedCategory, priceRange?.min, priceRange?.max],
+        queryKey: ['catalog-parts', search, selectedCategory, priceRange?.min, priceRange?.max, parsedSpecs],
         queryFn: ({ pageParam, signal }) => getCatalogParts({
             q: search,
             category: selectedCategory,
             minPrice: priceRange?.min,
             maxPrice: priceRange?.max,
+            ...parsedSpecs,
             page: pageParam,
             size: PAGE_SIZE,
             signal,
@@ -106,7 +207,7 @@ export default function PartsCatalog() {
     }, [catalogHasNextPage, catalogIsFetchingNextPage, fetchNextCatalogPage]);
 
     const totalElements = catalogData?.pages[0]?.totalElements ?? 0;
-    const hasFilters = search.length > 0 || category !== 'All' || priceRange !== null;
+    const hasFilters = search.length > 0 || category !== 'All' || priceRange !== null || hasSpecFilters;
 
     /** Applies slider bounds and omits the price filter when the full catalog range is selected. */
     const applyPriceRange = (range: { min: number; max: number }) => {
@@ -132,13 +233,44 @@ export default function PartsCatalog() {
                         key={item}
                         accessibilityRole="button"
                         accessibilityState={{ selected: category === item }}
-                        onPress={() => setCategory(item)}
+                        onPress={() => handleCategoryChange(item)}
                         style={[styles.filter, category === item && styles.activeFilter]}
                     >
                         <Text style={[styles.filterText, category === item && styles.activeFilterText]}>{item}</Text>
                     </TouchableOpacity>
                 ))}
             </ScrollView>
+
+            {activeSpecFields ? (
+                <ScrollView
+                    horizontal
+                    style={styles.specRail}
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.specFilters}
+                >
+                    {activeSpecFields.map((field) => (
+                        <TextInput
+                            key={field.key}
+                            accessibilityLabel={field.placeholder}
+                            placeholder={field.placeholder}
+                            placeholderTextColor="#737373"
+                            keyboardType={field.numeric ? 'numeric' : 'default'}
+                            value={specInputs[field.key]}
+                            onChangeText={(text) => setSpecInputs((prev) => ({ ...prev, [field.key]: text }))}
+                            style={styles.specInput}
+                        />
+                    ))}
+                    {hasSpecFilters ? (
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            style={styles.clearSpecButton}
+                            onPress={() => { setSpecInputs(EMPTY_SPECS); setSpecs(EMPTY_SPECS); }}
+                        >
+                            <Text style={styles.clearSpecText}>Clear specs</Text>
+                        </TouchableOpacity>
+                    ) : null}
+                </ScrollView>
+            ) : null}
 
             <View style={styles.catalogBody}>
                 <View style={styles.priceRail}>
@@ -189,7 +321,7 @@ export default function PartsCatalog() {
                                         <TouchableOpacity
                                             accessibilityRole="button"
                                             style={styles.clearFiltersButton}
-                                            onPress={() => { setSearchInput(''); setSearch(''); setCategory('All'); setPriceRange(null); }}
+                                            onPress={() => { setSearchInput(''); setSearch(''); setCategory('All'); setPriceRange(null); setSpecInputs(EMPTY_SPECS); setSpecs(EMPTY_SPECS); }}
                                         >
                                             <Text style={styles.clearFiltersText}>Clear filters</Text>
                                         </TouchableOpacity>
@@ -235,6 +367,27 @@ const styles = StyleSheet.create({
     addButtonText: { color: '#fff', fontWeight: 'bold' },
     statusText: { marginTop: 12, color: '#555', textAlign: 'center' },
     errorText: { color: '#b42318', fontSize: 16, textAlign: 'center' },
+    specRail: { flexGrow: 0, flexShrink: 0, height: 42, marginBottom: 12 },
+    specFilters: { gap: 8, alignItems: 'center' },
+    specInput: {
+        minWidth: 140,
+        height: 36,
+        borderWidth: 1,
+        borderColor: '#b7c0cc',
+        borderRadius: 8,
+        backgroundColor: '#fff',
+        color: '#171717',
+        paddingHorizontal: 10,
+        fontSize: 13,
+    },
     clearFiltersButton: { marginTop: 12, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 6, backgroundColor: '#1976d2' },
     clearFiltersText: { color: '#fff', fontWeight: 'bold' },
+    clearSpecButton: {
+        height: 36,
+        justifyContent: 'center',
+        paddingHorizontal: 12,
+        borderRadius: 8,
+        backgroundColor: '#e5e7eb',
+    },
+    clearSpecText: { color: '#1f2937', fontSize: 13, fontWeight: '600' },
 });
