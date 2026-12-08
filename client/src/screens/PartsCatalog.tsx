@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { getCatalogParts, getCatalogPriceRange, type CatalogPart } from '@/lib/api';
+import { getCatalogPart, getCatalogParts, getCatalogPriceRange, type CatalogPart } from '@/lib/api';
 import { useBuild } from '@/hooks/useBuild';
 import { useSession } from '@/auth/session-provider';
 import type { Part } from '@/types/build';
 import BuildCompatibilityPanel from '@/components/build-compatibility';
+import BenchDialog from '@/components/bench-dialog';
 import { bench, categoryName } from '@/constants/parts-bench';
 import { Link, type Href } from 'expo-router';
 import PriceRangeSlider from '@/components/PriceRangeSlider';
@@ -95,6 +96,9 @@ export default function PartsCatalog() {
     const [priceRange, setPriceRange] = useState<{ min: number; max: number } | null>(null);
     const [specInputs, setSpecInputs] = useState<SpecFilterInputs>(EMPTY_SPECS);
     const [specs, setSpecs] = useState<SpecFilterInputs>(EMPTY_SPECS);
+    const [catalogChromeHidden, setCatalogChromeHidden] = useState(false);
+    const [selectedPart, setSelectedPart] = useState<CatalogPart | null>(null);
+    const lastScrollOffset = useRef(0);
 
     useEffect(() => {
         const timeout = setTimeout(() => setSpecs(specInputs), 250);
@@ -136,6 +140,16 @@ export default function PartsCatalog() {
         queryFn: getCatalogPriceRange,
         staleTime: 5 * 60_000,
     });
+    const partDetails = useQuery({
+        queryKey: ['catalog-part-details', selectedPart?.part_id],
+        queryFn: () => getCatalogPart(selectedPart!.part_id),
+        enabled: selectedPart !== null,
+        staleTime: 5 * 60_000,
+    });
+    // The detail endpoint was extended after the catalog endpoint. Treat a
+    // response from an older deployed API as an empty specification list
+    // instead of letting an absent field break the dialog.
+    const compatibilitySpecifications = partDetails.data?.compatibility_specifications ?? [];
     const domainMin = priceBounds.data?.min_price ?? 0;
     const domainMax = priceBounds.data?.max_price ?? domainMin;
     const filterKey = `${search}\u0000${selectedCategory ?? ''}\u0000${priceRange?.min ?? ''}\u0000${priceRange?.max ?? ''}\u0000${JSON.stringify(parsedSpecs)}`;
@@ -189,18 +203,30 @@ export default function PartsCatalog() {
         setAddedPartId(catalogPart.part_id);
     };
 
+    /** Clears catalog chrome while browsing downward, then restores it on the way back up. */
+    const handleCatalogScroll = useCallback((offset: number) => {
+        const previous = lastScrollOffset.current;
+        const down = offset > previous + 12;
+        const up = offset < previous - 8;
+        if (offset <= 4 || up) setCatalogChromeHidden(false);
+        else if (down && offset > 36) setCatalogChromeHidden(true);
+        lastScrollOffset.current = offset;
+    }, []);
+
     /** Aligns the information needed to compare entries across the list. */
     const renderPartRow = ({ item }: { item: CatalogPart }) => (
-        <View style={[styles.partRow, !wide && styles.partRowNarrow]}>
+        <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`View ${item.name} details`}
+            activeOpacity={0.72}
+            style={[styles.partRow, !wide && styles.partRowNarrow]}
+            onPress={() => setSelectedPart(item)}
+        >
             <Text style={[styles.name, !wide && styles.nameNarrow]}>{item.name}</Text>
             <Text style={[styles.category, !wide && styles.categoryNarrow]}>{categoryName(item.category)}</Text>
             <Text style={[styles.price, !wide && styles.priceNarrow]}>{item.price == null ? 'Price unavailable' : `$${item.price.toFixed(2)}`}</Text>
-            {user ? (
-                <TouchableOpacity accessibilityRole="button" style={[styles.addButton, addedPartId === item.part_id && styles.addedButton]} onPress={() => addToBuild(item)}>
-                    <Text style={[styles.addButtonText, addedPartId === item.part_id && styles.addedText]}>{addedPartId === item.part_id ? 'Added to Build' : 'Add to Build'}</Text>
-                </TouchableOpacity>
-            ) : null}
-        </View>
+            <Text style={[styles.detailsHint, !wide && styles.detailsHintNarrow]}>View details</Text>
+        </TouchableOpacity>
     );
 
     /** Fetches and caches the next catalog page as the user approaches the list end. */
@@ -275,30 +301,32 @@ export default function PartsCatalog() {
     return (
         <View style={styles.container}>
             <View style={[styles.frame, wide && styles.frameWide]}>
-                <View style={[styles.heading, wide && styles.headingWide]}>
-                    <View style={styles.headingText}>
-                        <Text accessibilityRole="header" style={styles.title}>PC Parts Catalog</Text>
-                        <Text style={styles.muted}>Find components by category, price, or specification.</Text>
+                {!catalogChromeHidden && <View style={styles.catalogChrome}>
+                    <View style={[styles.heading, wide && styles.headingWide]}>
+                        <View style={styles.headingText}>
+                            <Text accessibilityRole="header" style={styles.title}>PC Parts Catalog</Text>
+                            <Text style={styles.muted}>Find components by category, price, or specification.</Text>
+                        </View>
+                        {user && <Link href={'/my-build' as Href} style={styles.buildLink}>
+                            <Text style={styles.buildLabel}>My Build · </Text>
+                            <Text style={styles.buildAmount}>${getTotalPrice().toFixed(2)}</Text>
+                        </Link>}
                     </View>
-                    {user && <Link href={'/my-build' as Href} style={styles.buildLink}>
-                        <Text style={styles.buildLabel}>My Build · </Text>
-                        <Text style={styles.buildAmount}>${getTotalPrice().toFixed(2)}</Text>
-                    </Link>}
-                </View>
-                {user && selectedParts.length > 0 && <BuildCompatibilityPanel compact />}
-                <View style={styles.searchBar}>
-                    <TextInput accessibilityLabel="Search parts" placeholder="Search parts" placeholderTextColor={bench.muted}
-                        selectionColor={bench.cobalt} value={searchInput} onChangeText={setSearchInput}
-                        style={[styles.input, styles.search]} returnKeyType="search" />
-                    {!wide && <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }}
-                        style={[styles.secondary, filtersOpen && styles.secondaryActive]} onPress={() => setFiltersOpen(open => !open)}>
-                        <Text style={styles.link}>{filtersOpen ? 'Hide filters' : 'Filters'}</Text>
-                    </TouchableOpacity>}
-                </View>
-                {!wide && <ScrollView horizontal style={styles.categoryRail} contentContainerStyle={styles.quickFilters}
-                    showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled">
-                    {categoryButtons(true)}
-                </ScrollView>}
+                    {user && selectedParts.length > 0 && <BuildCompatibilityPanel compact />}
+                    <View style={styles.searchBar}>
+                        <TextInput accessibilityLabel="Search parts" placeholder="Search parts" placeholderTextColor={bench.muted}
+                            selectionColor={bench.cobalt} value={searchInput} onChangeText={setSearchInput}
+                            style={[styles.input, styles.search]} returnKeyType="search" />
+                        {!wide && <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }}
+                            style={[styles.secondary, filtersOpen && styles.secondaryActive]} onPress={() => setFiltersOpen(open => !open)}>
+                            <Text style={styles.link}>{filtersOpen ? 'Hide filters' : 'Filters'}</Text>
+                        </TouchableOpacity>}
+                    </View>
+                    {!wide && <ScrollView horizontal style={styles.categoryRail} contentContainerStyle={styles.quickFilters}
+                        showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled">
+                        {categoryButtons(true)}
+                    </ScrollView>}
+                </View>}
                 <View style={styles.catalogBody}>
                     {wide && <ScrollView style={styles.sidebar} contentContainerStyle={styles.sidebarContent} keyboardShouldPersistTaps="handled">
                         <Text accessibilityRole="header" style={styles.filterHeading}>Filters</Text>
@@ -319,11 +347,12 @@ export default function PartsCatalog() {
                             <Text style={[styles.columnLabel, styles.name]}>Part</Text>
                             <Text style={[styles.columnLabel, styles.category]}>Category</Text>
                             <Text style={[styles.columnLabel, styles.price]}>Price</Text>
-                            {user && <View style={styles.actionColumn} />}
+                            <View style={styles.detailsColumn} />
                         </View>}
                         <FlatList
                             style={styles.partsList} data={parts} keyExtractor={item => item.part_id} renderItem={renderPartRow}
                             contentContainerStyle={styles.list} onEndReached={loadNextPage} onEndReachedThreshold={0.5}
+                            onScroll={event => handleCatalogScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={16}
                             keyboardShouldPersistTaps="handled"
                             ListHeaderComponent={!wide && filtersOpen ? filterControls : undefined}
                             ListFooterComponent={catalog.isFetchingNextPage ? (
@@ -345,6 +374,50 @@ export default function PartsCatalog() {
                     </View>
                 </View>
             </View>
+            <BenchDialog visible={selectedPart !== null} label={selectedPart ? `${selectedPart.name} details` : 'Part details'} onDismiss={() => setSelectedPart(null)}>
+                {selectedPart && <View style={styles.dialog}>
+                    <View style={styles.dialogHeader}>
+                        <View style={styles.dialogHeading}>
+                            <Text accessibilityRole="header" style={styles.dialogTitle}>{selectedPart.name}</Text>
+                            <Text style={styles.categoryLabel}>{categoryName(selectedPart.category)}</Text>
+                        </View>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close part details" style={styles.closeButton} onPress={() => setSelectedPart(null)}>
+                            <Text style={styles.closeButtonText}>Close</Text>
+                        </TouchableOpacity>
+                    </View>
+                    <ScrollView style={styles.dialogScroll} contentContainerStyle={styles.dialogBody} showsVerticalScrollIndicator>
+                        <View style={styles.detailList}>
+                            <View style={styles.detailRow}>
+                                <Text style={styles.detailLabel}>Category</Text>
+                                <Text style={styles.detailValue}>{categoryName(selectedPart.category)}</Text>
+                            </View>
+                            <View style={styles.detailRow}>
+                                <Text style={styles.detailLabel}>Listed price</Text>
+                                <Text style={styles.detailValue}>{selectedPart.price == null ? 'Unavailable' : `$${selectedPart.price.toFixed(2)}`}</Text>
+                            </View>
+                        </View>
+                        <View style={styles.specificationSection}>
+                            <Text accessibilityRole="header" style={styles.specificationHeading}>Compatibility specifications</Text>
+                            {partDetails.isLoading ? <View style={styles.specificationMessage}>
+                                <ActivityIndicator accessibilityLabel="Loading compatibility specifications" color={bench.cobalt} />
+                                <Text style={styles.muted}>Loading rule inputs…</Text>
+                            </View> : partDetails.isError ? <View style={styles.specificationMessage}>
+                                <Text style={styles.error}>Could not load compatibility specifications.</Text>
+                                <TouchableOpacity accessibilityRole="button" onPress={() => { void partDetails.refetch(); }}><Text style={styles.link}>Retry</Text></TouchableOpacity>
+                            </View> : compatibilitySpecifications.length ? <View style={styles.specificationList}>
+                                {compatibilitySpecifications.map(specification => <View key={specification.label} style={styles.detailRow}>
+                                    <Text style={styles.detailLabel}>{specification.label}</Text>
+                                    <Text style={styles.detailValue}>{specification.value}</Text>
+                                </View>)}
+                            </View> : <Text style={styles.muted}>This catalog entry has no compatibility specifications yet.</Text>}
+                            {partDetails.data?.specification_verified === false && <Text style={styles.unverifiedHint}>These catalog values have not been verified yet.</Text>}
+                        </View>
+                    </ScrollView>
+                    {user ? <TouchableOpacity accessibilityRole="button" style={[styles.dialogAction, addedPartId === selectedPart.part_id && styles.addedButton]} onPress={() => addToBuild(selectedPart)}>
+                        <Text style={[styles.dialogActionText, addedPartId === selectedPart.part_id && styles.addedText]}>{addedPartId === selectedPart.part_id ? 'Added to Build' : 'Add to Build'}</Text>
+                    </TouchableOpacity> : <Text style={styles.signInHint}>Sign in to add this part to your build.</Text>}
+                </View>}
+            </BenchDialog>
         </View>
     );
 }
@@ -354,6 +427,7 @@ const styles = StyleSheet.create({
     frame: { flex: 1, minHeight: 0, width: '100%', maxWidth: bench.contentWidth, alignSelf: 'center', paddingHorizontal: 14, paddingTop: 16, gap: 10 },
     frameWide: { paddingHorizontal: 28, paddingTop: 28, gap: 14 },
     heading: { gap: 8 },
+    catalogChrome: { gap: 10 },
     headingWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
     headingText: { flexShrink: 1, gap: 4 },
     title: { fontSize: 29, lineHeight: 34, letterSpacing: -0.7, fontWeight: '800', color: bench.ink },
@@ -395,11 +469,32 @@ const styles = StyleSheet.create({
     price: { width: 96, color: bench.ink, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'right' },
     priceNarrow: { width: 'auto' },
     columnLabel: { fontSize: 12, fontWeight: '700', color: bench.muted },
-    actionColumn: { width: 126 },
-    addButton: { width: 126, minHeight: 42, backgroundColor: bench.cobalt, borderRadius: 6, justifyContent: 'center', alignItems: 'center' },
+    detailsColumn: { width: 96 },
+    detailsHint: { width: 96, color: bench.cobalt, fontSize: 13, fontWeight: '700', textAlign: 'right' },
+    detailsHintNarrow: { width: 'auto', marginLeft: 'auto' },
+    dialog: { width: '100%', maxWidth: 480, maxHeight: '86%', alignSelf: 'center', backgroundColor: bench.surface, borderRadius: 8, padding: 20, gap: 20 },
+    dialogHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+    dialogHeading: { flex: 1, minWidth: 0, gap: 5 },
+    dialogTitle: { color: bench.ink, fontSize: 21, lineHeight: 27, fontWeight: '800' },
+    categoryLabel: { color: bench.cobalt, fontSize: 13, fontWeight: '700' },
+    closeButton: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 6 },
+    closeButtonText: { color: bench.cobalt, fontSize: 13, fontWeight: '700' },
+    detailList: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: bench.line },
+    dialogScroll: { flexShrink: 1 },
+    dialogBody: { gap: 20 },
+    specificationSection: { gap: 10 },
+    specificationHeading: { color: bench.ink, fontSize: 15, fontWeight: '800' },
+    specificationList: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: bench.line },
+    specificationMessage: { minHeight: 48, justifyContent: 'center', gap: 8 },
+    detailRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+    detailLabel: { color: bench.muted, fontSize: 14 },
+    detailValue: { flexShrink: 1, color: bench.ink, fontSize: 15, fontWeight: '700', textAlign: 'right', fontVariant: ['tabular-nums'] },
+    dialogAction: { minHeight: 46, backgroundColor: bench.cobalt, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+    dialogActionText: { color: bench.surface, fontSize: 15, fontWeight: '800' },
     addedButton: { backgroundColor: bench.cobaltTint },
-    addButtonText: { color: bench.surface, fontSize: 13, fontWeight: '700' },
     addedText: { color: bench.cobalt },
+    signInHint: { color: bench.muted, fontSize: 14, lineHeight: 20 },
+    unverifiedHint: { color: bench.warning, fontSize: 13, lineHeight: 18 },
     message: { alignItems: 'center', padding: 24, gap: 12 },
     error: { color: bench.danger, textAlign: 'center' },
 });

@@ -32,8 +32,9 @@ test('a signed-in user can filter by CPU specs and add the matching part to My B
   expect(filtered.ok()).toBeTruthy();
   expect(await filtered.json()).toMatchObject({ content: [{ part_id: cpuId }], totalElements: 1 });
 
-  const cpu = page.getByText('Demo CPU', { exact: true }).filter({ visible: true }).locator('..');
-  await cpu.getByRole('button', { name: 'Add to Build', exact: true }).click();
+  await page.getByRole('button', { name: 'View Demo CPU details', exact: true }).click();
+  await page.getByRole('button', { name: 'Add to Build', exact: true }).click();
+  await page.getByRole('button', { name: 'Close part details', exact: true }).click();
   await page.getByRole('link', { name: 'My Build', exact: true }).click();
   await expect(page).toHaveURL(/\/my-build$/);
   await expect(page.getByText('Demo CPU', { exact: true }).filter({ visible: true })).toBeVisible();

@@ -422,6 +422,30 @@ components:
           type: string
           format: date-time
 
+    PartDetail:
+      allOf:
+        - $ref: '#/components/schemas/Part'
+        - type: object
+          required: [specification_verified, compatibility_specifications]
+          properties:
+            specification_verified:
+              type: boolean
+              description: Whether the catalog compatibility values have been verified.
+            compatibility_specifications:
+              type: array
+              description: Category-specific catalog values consumed by compatibility rules.
+              items:
+                $ref: '#/components/schemas/PartCompatibilitySpecification'
+
+    PartCompatibilitySpecification:
+      type: object
+      required: [label, value]
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+
     Build:
       type: object
       description: Saved build summary including its budget and current total price.
@@ -1303,7 +1327,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Part'
+                $ref: '#/components/schemas/PartDetail'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
