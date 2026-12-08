@@ -3,8 +3,8 @@
 ## Context — C4 level 1
 
 Members browse parts and manage PC builds. Administrators search users and parts.
-GitHub and Google login are implemented on web and Android. Real Google Android
-sign-in still needs registration and device verification.
+GitHub sign-in works on web and Android; Google web and Android flows are implemented,
+but real Google Android sign-in still needs signing-key registration and device verification.
 
 ```mermaid
 flowchart LR
@@ -17,8 +17,8 @@ flowchart LR
 ## Containers — C4 level 2
 
 Web and Android share Expo screens, session handling, and API client code. Supabase
-hosts PostgreSQL; it is not the authentication provider. Render is the intended API
-host; production deployment has not been verified here.
+hosts PostgreSQL; it is not the authentication provider. The API is deployed on Render;
+the Expo web client is currently run locally and has no production host configured here.
 
 ```mermaid
 flowchart TB
@@ -68,8 +68,8 @@ as compatibility evidence.
 The compatibility endpoint depends on the one-time V4 schema migration and on
 source-checked values in the catalog. Migration success alone does not mean the
 catalog is ready; checks with missing data generally produce `UNKNOWN`, with known
-checker gaps listed in the data requirements. The endpoint is implemented, but
-compatibility results are not yet displayed in the client. See the
+checker gaps listed in the data requirements. The client displays compatibility
+results on My Build and in the parts catalog. See the
 [database requirements](compatibility-data-requirements.md) and
 [catalog audit](compatibility-audit/README.md) for readiness and known gaps.
 

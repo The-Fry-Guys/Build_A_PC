@@ -2,6 +2,28 @@
 
 Project 3 for CST438 Software Engineering
 
+## Quick setup
+
+```bash
+git clone https://github.com/The-Fry-Guys/Build_A_PC.git
+cd Build_A_PC
+cp .env.example .env
+cp client/.env.example client/.env
+sed -e "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" -e "s|^APP_JWT_SECRET_BASE64=.*|APP_JWT_SECRET_BASE64=$(openssl rand -base64 32)|" .env > .env.tmp && mv .env.tmp .env
+```
+
+### Local API and database
+
+```bash
+docker compose up --build
+```
+
+### Hosted Render API and Supabase database
+
+```bash
+docker compose -f compose.yml -f compose.hosted.yml --profile hosted up --build
+```
+
 > **Compatibility catalog status:** the compatibility CSVs are structurally
 > aligned with V4, but their data is incomplete. In the reviewed archive, 1,985
 > of 4,973 motherboards have memory/M.2 specifications, 644 of 2,744 case fans
@@ -25,9 +47,7 @@ Project 3 for CST438 Software Engineering
 
 You need Git and Docker Engine or Docker Desktop with Docker Compose v2. Run the
 commands below from the repository root (`Build_A_PC/`), not from `api/`.
-Docker runs the Expo web client locally; by default it uses the hosted API at
-`https://build-a-pc-w99e.onrender.com`, so Node.js and Java are not needed on the
-host.
+By default, Docker starts Expo, the Spring API, and a local PostgreSQL database.
 
 1. Clone the repository and create the environment files:
 
@@ -38,41 +58,40 @@ host.
    cp client/.env.example client/.env
    ```
 
-   Compose requires a non-empty `DB_PASSWORD` in the root `.env` even when using
-   the hosted API; its example value is enough for frontend-only startup. For the
-   local API and database, replace it with a local password and set
-   `APP_JWT_SECRET_BASE64`. GitHub sign-in needs the OAuth settings described
+   Set a local `DB_PASSWORD` and set `APP_JWT_SECRET_BASE64` to the output of
+   `openssl rand -base64 32`. GitHub sign-in needs the OAuth settings described
    below; the catalog is public.
 
-2. Build and start only the frontend (it uses the hosted API):
+2. Build and start Expo, the local API, and PostgreSQL:
 
    ```bash
    docker compose up --build
    ```
 
-3. Open [http://localhost:8081](http://localhost:8081). The hosted API health
-   check is [here](https://build-a-pc-w99e.onrender.com/actuator/health). Press
-   `Ctrl+C` to stop; `docker compose down` removes the frontend container.
+3. Open [http://localhost:8081](http://localhost:8081). The local API health
+   check is [here](http://localhost:8080/actuator/health). Press `Ctrl+C` to stop;
+   `docker compose down` stops the stack and keeps the database volume.
+
+To run Expo against the deployed Render API without starting local API/Postgres,
+run this from the repository root:
+
+```bash
+docker compose -f compose.yml -f compose.hosted.yml --profile hosted up --build
+```
+
+Docker Compose has no `up --hosted` flag; the override file selects the hosted
+API URL and leaves the local API/database stopped. Stop hosted mode with
+`docker compose -f compose.yml -f compose.hosted.yml --profile hosted down`.
+Stop local mode with `docker compose down`.
 
 Choose **Browse parts as a guest** to search and filter the catalog, including
 part names and prices, without signing in. GitHub sign-in is required to manage
 builds and access account features; the catalog also remains directly accessible
 at `/parts`.
 
-To build and run the frontend, API, and PostgreSQL locally, set the API URL and
-start the local profile (Bash/zsh):
-
-```bash
-EXPO_PUBLIC_API_URL=http://localhost:8080/api/v1 docker compose --profile local up --build
-```
-
-In PowerShell, set `$env:EXPO_PUBLIC_API_URL = "http://localhost:8080/api/v1"`
-before running `docker compose --profile local up --build`. The local database
-schema is initialized on first start and has no catalog rows by default. Stop
-the local stack with `docker compose --profile local down`; this keeps its data
-volume. Compose uses the hosted Render URL by default, overriding
-`EXPO_PUBLIC_API_URL` from `client/.env`. Use the root Compose file for both
-commands so Compose reuses the same project and ports.
+The local database schema is initialized on first start and has no catalog rows
+by default. `docker compose down` keeps its data volume; add `--volumes` only when
+you intentionally want to delete local database data.
 
 ### Local compatibility testing with an exported catalog
 
@@ -109,20 +128,18 @@ conflict, quantity 3 should show an M.2 capacity conflict, and decreasing back t
 imported specifications; loading them does not independently verify their
 accuracy. Missing data produces warnings.
 
-Stop with `docker compose --profile local down` (without `--volumes`) to keep the
+Stop with `docker compose down` (without `--volumes`) to keep the
 catalog and saved builds. Run the setup command again to restart. Importer
 validation tests: `python3 -B -m unittest discover -s scripts/tests -v`.
 
-## Deploy the API on Render
+## Render API
 
-The root [`render.yaml`](render.yaml) defines the API Docker service and health
-check. After this branch is pushed to GitHub, create a Render Blueprint from the
-repository and select this branch. During setup, provide `DB_URL`, `DB_USER`,
-`DB_PASSWORD`, `APP_JWT_ISSUER`, `APP_CORS_ORIGINS`, and the GitHub OAuth values
-in Render's environment settings. Set the GitHub web callback to your deployed
-client's `/auth` URL. The Blueprint generates the API JWT signing key in Render;
-keep database and OAuth credentials out of Git. This deploys the API image; the
-Expo web client still needs its own hosting configuration.
+The API is deployed at <https://build-a-pc-w99e.onrender.com>; its health check is
+<https://build-a-pc-w99e.onrender.com/actuator/health>. The root
+[`render.yaml`](render.yaml) describes the API service. Expo web is currently run
+locally with Docker or Expo CLI; this repository does not configure a production
+web-client host. Keep database and OAuth credentials in Render's environment,
+never in Git or `EXPO_PUBLIC_*` values.
 
 ## Expo development
 
@@ -213,11 +230,12 @@ API docs: [Swagger UI](http://localhost:8080/swagger-ui/index.html) displays the
 handwritten contract at `/openapi.yaml`; SpringDoc's generated implemented routes
 are at `/v3/api-docs`. See [the OAuth sequence](docs/auth-sequence.md).
 
-The datasource uses the Supabase PostgreSQL pooler configured in
-`api/src/main/resources/application.properties`. For this shared session pooler,
-`DB_USER` must include the project reference (typically `postgres.<project-ref>`).
-Copy the host and username from the Supabase dashboard's Connect > Session pooler
-dialog; see the [Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres).
+Local API startup defaults to `localhost:5432/buildapc`; Docker Compose overrides
+that URL to the `db` service. For Supabase, set `DB_URL`, `DB_USER`, and
+`DB_PASSWORD` in the process environment. Copy the JDBC host and username from
+the Supabase dashboard's Connect dialog; shared pooler usernames include the
+project reference (typically `postgres.<project-ref>`). See the
+[Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres).
 An `ENOIDENTIFIER` / `no tenant identifier provided` response means the pooler could
 not identify the target project; check the supplied shared-pooler username first.
 Hibernate does not create or alter the remote schema. The existing schema must
@@ -325,13 +343,16 @@ Google verification has separate tests. No real provider login is needed.
 Run account repository tests alone with
 `./gradlew test --tests com.example.demo.AccountRepositoryTests`.
 
-To verify the actual Supabase connection, supply `DB_USER` and `DB_PASSWORD` through
-your existing secret mechanism and run `./gradlew supabaseTest`. This separate,
+To verify the actual Supabase connection, export `COMPOSE_DB_URL`, `DB_USER`, and
+`DB_PASSWORD` through your existing secret mechanism and run `./gradlew supabaseTest`
+from `api/`. Set `COMPOSE_DB_URL` to the Supabase JDBC URL for this test. This separate,
 explicitly invoked task verifies the PostgreSQL driver, Supabase hostname, connection
 validity, `SELECT 1`, and a bounded catalog repository query. It uses read-only
 transactions, disables schema changes and SQL initialization, and works with an empty
-catalog. It fails if credentials, network access, or the expected schema are unavailable.
-No test sources an environment file. Passing the isolated tests alone does not prove that
+catalog. For the shared session pooler, use its dashboard-copied host on port 5432 and
+the matching `postgres.<project-ref>` username; `ENOIDENTIFIER` means the host and user
+did not identify a Supabase project. The task does not load `.env` files. It fails if
+credentials, network access, or the expected schema are unavailable. Passing the isolated tests alone does not prove that
 the remote Supabase connection works.
 
 ## GitHub OAuth configuration
