@@ -1,19 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { getCatalogParts, getCatalogPriceRange, type CatalogPart } from '@/lib/api';
 import { useBuild } from '@/hooks/useBuild';
 import { useSession } from '@/auth/session-provider';
 import type { Part } from '@/types/build';
 import BuildCompatibilityPanel from '@/components/build-compatibility';
+import { bench, categoryName } from '@/constants/parts-bench';
+import { Link, type Href } from 'expo-router';
 import PriceRangeSlider from '@/components/PriceRangeSlider';
 
 const PAGE_SIZE = 20;
 const CATEGORIES = [
-    'case-accessory', 'case-fan', 'case', 'cpu-cooler', 'cpu', 'external-hard-drive',
-    'fan-controller', 'headphones', 'internal-hard-drive', 'keyboard', 'memory', 'monitor',
-    'motherboard', 'mouse', 'optical-drive', 'os', 'power-supply', 'sound-card', 'speakers',
-    'thermal-paste', 'ups', 'video-card', 'webcam', 'wired-network-card', 'wireless-network-card',
+    'cpu', 'motherboard', 'video-card', 'memory', 'internal-hard-drive', 'power-supply', 'case',
+    'cpu-cooler', 'case-fan', 'case-accessory', 'external-hard-drive', 'fan-controller',
+    'headphones', 'keyboard', 'monitor', 'mouse', 'optical-drive', 'os', 'sound-card',
+    'speakers', 'thermal-paste', 'ups', 'webcam', 'wired-network-card', 'wireless-network-card',
 ];
 
 interface SpecFilterInputs {
@@ -41,7 +43,7 @@ const EMPTY_SPECS: SpecFilterInputs = {
     caseType: '', color: '',
 };
 
-const SPEC_FILTER_FIELDS: Record<string, Array<{ key: keyof SpecFilterInputs; placeholder: string; numeric?: boolean }>> = {
+const SPEC_FILTER_FIELDS: Record<string, { key: keyof SpecFilterInputs; placeholder: string; numeric?: boolean }[]> = {
     cpu: [
         { key: 'minCores', placeholder: 'Min cores', numeric: true },
         { key: 'maxTdp', placeholder: 'Max TDP (W)', numeric: true },
@@ -84,6 +86,8 @@ function parseNonNegativeFloat(value: string): number | undefined {
 
 /** Displays a searchable, category-filtered catalog of public PC parts. */
 export default function PartsCatalog() {
+    const wide = useWindowDimensions().width >= bench.wideAt;
+    const [filtersOpen, setFiltersOpen] = useState(false);
     const [searchInput, setSearchInput] = useState('');
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('All');
@@ -125,7 +129,7 @@ export default function PartsCatalog() {
     const activeSpecFields = selectedCategory ? SPEC_FILTER_FIELDS[selectedCategory] : undefined;
     const [addedPartId, setAddedPartId] = useState<string | null>(null);
     const initialPrefetchKey = useRef<string | null>(null);
-    const { addPart } = useBuild();
+    const { addPart, selectedParts, getTotalPrice } = useBuild();
     const { user } = useSession();
     const priceBounds = useQuery({
         queryKey: ['catalog-price-range'],
@@ -185,17 +189,15 @@ export default function PartsCatalog() {
         setAddedPartId(catalogPart.part_id);
     };
 
-    /** Handles render Part Card. */
-    const renderPartCard = ({ item }: { item: CatalogPart }) => (
-        <View style={styles.card}>
-            <View style={styles.cardHeader}>
-                <Text style={styles.category}>{item.category}</Text>
-                <Text style={styles.price}>{item.price == null ? 'Price unavailable' : `$${item.price.toFixed(2)}`}</Text>
-            </View>
-            <Text style={styles.name}>{item.name}</Text>
+    /** Aligns the information needed to compare entries across the list. */
+    const renderPartRow = ({ item }: { item: CatalogPart }) => (
+        <View style={[styles.partRow, !wide && styles.partRowNarrow]}>
+            <Text style={[styles.name, !wide && styles.nameNarrow]}>{item.name}</Text>
+            <Text style={[styles.category, !wide && styles.categoryNarrow]}>{categoryName(item.category)}</Text>
+            <Text style={[styles.price, !wide && styles.priceNarrow]}>{item.price == null ? 'Price unavailable' : `$${item.price.toFixed(2)}`}</Text>
             {user ? (
-                <TouchableOpacity accessibilityRole="button" style={styles.addButton} onPress={() => addToBuild(item)}>
-                    <Text style={styles.addButtonText}>{addedPartId === item.part_id ? 'Added to Build' : 'Add to Build'}</Text>
+                <TouchableOpacity accessibilityRole="button" style={[styles.addButton, addedPartId === item.part_id && styles.addedButton]} onPress={() => addToBuild(item)}>
+                    <Text style={[styles.addButtonText, addedPartId === item.part_id && styles.addedText]}>{addedPartId === item.part_id ? 'Added to Build' : 'Add to Build'}</Text>
                 </TouchableOpacity>
             ) : null}
         </View>
@@ -214,122 +216,133 @@ export default function PartsCatalog() {
         setPriceRange(range.min <= domainMin && range.max >= domainMax ? null : range);
     };
 
-    return (
-        <View style={styles.container}>
-            <Text style={styles.title}>PC Parts Catalog</Text>
-            {user && <BuildCompatibilityPanel compact />}
-            <TextInput
-                accessibilityLabel="Search parts"
-                placeholder="Search parts"
-                placeholderTextColor="#737373"
-                value={searchInput}
-                onChangeText={setSearchInput}
-                style={styles.search}
-                returnKeyType="search"
-            />
-            <ScrollView horizontal style={styles.filterRail} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-                {['All', ...CATEGORIES].map((item) => (
-                    <TouchableOpacity
-                        key={item}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: category === item }}
-                        onPress={() => handleCategoryChange(item)}
-                        style={[styles.filter, category === item && styles.activeFilter]}
-                    >
-                        <Text style={[styles.filterText, category === item && styles.activeFilterText]}>{item}</Text>
-                    </TouchableOpacity>
-                ))}
-            </ScrollView>
+    const clearSpecs = () => { setSpecInputs(EMPTY_SPECS); setSpecs(EMPTY_SPECS); };
+    const clearFilters = () => {
+        setSearchInput('');
+        setSearch('');
+        setPriceRange(null);
+        handleCategoryChange('All');
+    };
 
-            {activeSpecFields ? (
-                <ScrollView
-                    horizontal
-                    style={styles.specRail}
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.specFilters}
-                >
-                    {activeSpecFields.map((field) => (
-                        <TextInput
-                            key={field.key}
-                            accessibilityLabel={field.placeholder}
-                            placeholder={field.placeholder}
-                            placeholderTextColor="#737373"
-                            keyboardType={field.numeric ? 'numeric' : 'default'}
-                            value={specInputs[field.key]}
-                            onChangeText={(text) => setSpecInputs((prev) => ({ ...prev, [field.key]: text }))}
-                            style={styles.specInput}
+    const filterControls = (
+        <View style={styles.filterControls}>
+            {priceBounds.data && priceBounds.data.min_price !== null && priceBounds.data.max_price !== null ? (
+                <PriceRangeSlider
+                    key={`${domainMin}:${domainMax}:${priceRange?.min ?? ''}:${priceRange?.max ?? ''}`}
+                    domainMin={domainMin} domainMax={domainMax} selectedMin={priceRange?.min ?? null}
+                    selectedMax={priceRange?.max ?? null} onApply={applyPriceRange}
+                />
+            ) : priceBounds.isError ? (
+                <TouchableOpacity accessibilityRole="button" onPress={() => { void priceBounds.refetch(); }}>
+                    <Text style={styles.link}>Retry loading price range</Text>
+                </TouchableOpacity>
+            ) : priceBounds.isLoading ? (
+                <ActivityIndicator accessibilityLabel="Loading price range" color={bench.cobalt} />
+            ) : (
+                <Text style={styles.muted}>No listed prices to filter.</Text>
+            )}
+            {selectedCategory && activeSpecFields && (
+                <View style={styles.specFields}>
+                    <Text accessibilityRole="header" style={styles.filterHeading}>{categoryName(selectedCategory)} specifications</Text>
+                    {activeSpecFields.map(field => (
+                        <TextInput key={field.key} accessibilityLabel={field.placeholder} placeholder={field.placeholder}
+                            placeholderTextColor={bench.muted} keyboardType={field.numeric ? 'numeric' : 'default'}
+                            value={specInputs[field.key]} style={styles.input}
+                            onChangeText={value => setSpecInputs(current => ({ ...current, [field.key]: value }))}
                         />
                     ))}
-                    {hasSpecFilters ? (
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            style={styles.clearSpecButton}
-                            onPress={() => { setSpecInputs(EMPTY_SPECS); setSpecs(EMPTY_SPECS); }}
-                        >
-                            <Text style={styles.clearSpecText}>Clear specs</Text>
-                        </TouchableOpacity>
-                    ) : null}
-                </ScrollView>
-            ) : null}
-
-            <View style={styles.catalogBody}>
-                <View style={styles.priceRail}>
-                    {priceBounds.data && priceBounds.data.min_price !== null && priceBounds.data.max_price !== null ? (
-                        <PriceRangeSlider
-                            key={`${domainMin}:${domainMax}:${priceRange?.min ?? ''}:${priceRange?.max ?? ''}`}
-                            domainMin={domainMin}
-                            domainMax={domainMax}
-                            selectedMin={priceRange?.min ?? null}
-                            selectedMax={priceRange?.max ?? null}
-                            onApply={applyPriceRange}
-                        />
-                    ) : priceBounds.isError ? (
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry loading price range" onPress={() => { void priceBounds.refetch(); }} style={styles.priceError}>
-                            <Text style={styles.priceErrorText}>$ ↻</Text>
-                        </TouchableOpacity>
-                    ) : priceBounds.isLoading ? (
-                        <ActivityIndicator accessibilityLabel="Loading price range" color="#1976d2" />
-                    ) : (
-                        <Text style={styles.noPrices}>$</Text>
-                    )}
+                    {hasSpecFilters && <TouchableOpacity accessibilityRole="button" onPress={clearSpecs}>
+                        <Text style={styles.link}>Clear specs</Text>
+                    </TouchableOpacity>}
                 </View>
-                <View style={styles.listRegion}>
-                    {catalog.isLoading ? (
-                        <View style={styles.centered}><ActivityIndicator size="large" color="#1976d2" /><Text style={styles.statusText}>Loading catalog...</Text></View>
-                    ) : catalog.isError && !catalog.data ? (
-                        <View style={styles.centered}><Text style={styles.errorText}>Could not load parts catalog. Check your connection and try again.</Text><TouchableOpacity style={styles.retryButton} onPress={() => { void catalog.refetch(); }}><Text style={styles.addButtonText}>Retry</Text></TouchableOpacity></View>
-                    ) : (
+            )}
+        </View>
+    );
+
+    const categoryButtons = (isQuickRail: boolean) => ['All', ...CATEGORIES].map(item => {
+        const selected = category === item;
+        const selection = Platform.OS === 'web' ? { 'aria-pressed': selected } : { accessibilityState: { selected } };
+        return (
+            <TouchableOpacity key={item} {...selection} accessibilityRole="button"
+                onPress={() => handleCategoryChange(item)} style={[styles.filter, isQuickRail && styles.quickFilter, selected && styles.activeFilter]}>
+                <Text style={[styles.filterText, selected && styles.activeFilterText]}>
+                    {item === 'All' ? 'All parts' : categoryName(item)}
+                </Text>
+            </TouchableOpacity>
+        );
+    });
+
+    return (
+        <View style={styles.container}>
+            <View style={[styles.frame, wide && styles.frameWide]}>
+                <View style={[styles.heading, wide && styles.headingWide]}>
+                    <View style={styles.headingText}>
+                        <Text accessibilityRole="header" style={styles.title}>PC Parts Catalog</Text>
+                        <Text style={styles.muted}>Find components by category, price, or specification.</Text>
+                    </View>
+                    {user && <Link href={'/my-build' as Href} style={styles.buildLink}>
+                        <Text style={styles.buildLabel}>My Build · </Text>
+                        <Text style={styles.buildAmount}>${getTotalPrice().toFixed(2)}</Text>
+                    </Link>}
+                </View>
+                {user && selectedParts.length > 0 && <BuildCompatibilityPanel compact />}
+                <View style={styles.searchBar}>
+                    <TextInput accessibilityLabel="Search parts" placeholder="Search parts" placeholderTextColor={bench.muted}
+                        selectionColor={bench.cobalt} value={searchInput} onChangeText={setSearchInput}
+                        style={[styles.input, styles.search]} returnKeyType="search" />
+                    {!wide && <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }}
+                        style={[styles.secondary, filtersOpen && styles.secondaryActive]} onPress={() => setFiltersOpen(open => !open)}>
+                        <Text style={styles.link}>{filtersOpen ? 'Hide filters' : 'Filters'}</Text>
+                    </TouchableOpacity>}
+                </View>
+                {!wide && <ScrollView horizontal style={styles.categoryRail} contentContainerStyle={styles.quickFilters}
+                    showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled">
+                    {categoryButtons(true)}
+                </ScrollView>}
+                <View style={styles.catalogBody}>
+                    {wide && <ScrollView style={styles.sidebar} contentContainerStyle={styles.sidebarContent} keyboardShouldPersistTaps="handled">
+                        <Text accessibilityRole="header" style={styles.filterHeading}>Filters</Text>
+                        {filterControls}
+                        <View style={styles.specFields}>
+                            <Text accessibilityRole="header" style={styles.filterHeading}>Category</Text>
+                            {categoryButtons(false)}
+                        </View>
+                    </ScrollView>}
+                    <View style={styles.listRegion}>
+                        <View style={styles.results}>
+                            <Text accessibilityRole="header" style={styles.resultsText}>
+                                {catalogData ? `${totalElements.toLocaleString()} ${totalElements === 1 ? 'part' : 'parts'}` : 'Results'}
+                            </Text>
+                            {hasFilters && <TouchableOpacity accessibilityRole="button" onPress={clearFilters}><Text style={styles.link}>Clear filters</Text></TouchableOpacity>}
+                        </View>
+                        {wide && parts.length > 0 && <View style={styles.columnHeading}>
+                            <Text style={[styles.columnLabel, styles.name]}>Part</Text>
+                            <Text style={[styles.columnLabel, styles.category]}>Category</Text>
+                            <Text style={[styles.columnLabel, styles.price]}>Price</Text>
+                            {user && <View style={styles.actionColumn} />}
+                        </View>}
                         <FlatList
-                            style={styles.partsList}
-                            data={parts}
-                            keyExtractor={(item) => item.part_id}
-                            renderItem={renderPartCard}
-                            contentContainerStyle={styles.list}
-                            onEndReached={loadNextPage}
-                            onEndReachedThreshold={0.5}
+                            style={styles.partsList} data={parts} keyExtractor={item => item.part_id} renderItem={renderPartRow}
+                            contentContainerStyle={styles.list} onEndReached={loadNextPage} onEndReachedThreshold={0.5}
+                            keyboardShouldPersistTaps="handled"
+                            ListHeaderComponent={!wide && filtersOpen ? filterControls : undefined}
                             ListFooterComponent={catalog.isFetchingNextPage ? (
-                                <View style={styles.footer}><ActivityIndicator color="#1976d2" /><Text style={styles.statusText}>Loading more parts...</Text></View>
+                                <View style={styles.message}><ActivityIndicator color={bench.cobalt} /><Text style={styles.muted}>Loading more parts...</Text></View>
                             ) : catalog.isFetchNextPageError ? (
-                                <TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={loadNextPage}><Text style={styles.addButtonText}>Retry loading more parts</Text></TouchableOpacity>
+                                <TouchableOpacity accessibilityRole="button" style={styles.message} onPress={loadNextPage}><Text style={styles.link}>Retry loading more parts</Text></TouchableOpacity>
                             ) : undefined}
                             ListEmptyComponent={(
-                                <View style={styles.emptyState}>
-                                    <Text style={styles.statusText}>
-                                        {totalElements === 0 && !hasFilters ? 'No parts are available in the catalog yet.' : 'No parts match those filters.'}
-                                    </Text>
-                                    {hasFilters ? (
-                                        <TouchableOpacity
-                                            accessibilityRole="button"
-                                            style={styles.clearFiltersButton}
-                                            onPress={() => { setSearchInput(''); setSearch(''); setCategory('All'); setPriceRange(null); setSpecInputs(EMPTY_SPECS); setSpecs(EMPTY_SPECS); }}
-                                        >
-                                            <Text style={styles.clearFiltersText}>Clear filters</Text>
-                                        </TouchableOpacity>
-                                    ) : null}
+                                <View style={styles.message}>
+                                    {catalog.isLoading ? <>
+                                        <ActivityIndicator color={bench.cobalt} /><Text style={styles.muted}>Loading catalog...</Text>
+                                    </> : catalog.isError ? <>
+                                        <Text style={styles.error}>Could not load parts catalog. Check your connection and try again.</Text>
+                                        <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={() => { void catalog.refetch(); }}><Text style={styles.link}>Retry</Text></TouchableOpacity>
+                                    </> : <Text style={styles.muted}>{hasFilters ? 'No parts match those filters.' : 'No parts are available in the catalog yet.'}</Text>}
                                 </View>
                             )}
                         />
-                    )}
+                    </View>
                 </View>
             </View>
         </View>
@@ -337,57 +350,56 @@ export default function PartsCatalog() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, minHeight: 0, width: '100%', backgroundColor: '#f5f5f5', padding: 16, overflow: 'hidden' },
-    listRegion: { flex: 1, minHeight: 0, overflow: 'hidden' },
-    centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-    footer: { alignItems: 'center', paddingVertical: 16 },
-    title: { fontSize: 24, fontWeight: 'bold', marginBottom: 12, color: '#171717' },
-    search: { borderWidth: 1, borderColor: '#c7c7c7', borderRadius: 8, backgroundColor: '#fff', color: '#171717', paddingHorizontal: 12, paddingVertical: 10, marginBottom: 12 },
-    catalogBody: { flex: 1, minHeight: 0, flexDirection: 'row', alignItems: 'stretch', gap: 12, overflow: 'hidden' },
-    priceRail: { width: 116, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
-    priceError: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#d5dbe3' },
-    priceErrorText: { color: '#b42318', fontSize: 18 },
-    noPrices: { color: '#667085', fontSize: 18 },
-    filterRail: { flexGrow: 0, flexShrink: 0, height: 44, marginBottom: 12 },
-    filters: { gap: 8, alignItems: 'center' },
-    filter: { alignSelf: 'center', justifyContent: 'center', minHeight: 36, flexShrink: 0, borderWidth: 1, borderColor: '#b7c0cc', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: '#fff' },
-    activeFilter: { backgroundColor: '#1976d2', borderColor: '#1976d2' },
-    filterText: { color: '#253044', fontSize: 13 },
-    activeFilterText: { color: '#fff', fontWeight: 'bold' },
-    list: { paddingBottom: 24, flexGrow: 1 },
+    container: { flex: 1, minHeight: 0, backgroundColor: bench.canvas },
+    frame: { flex: 1, minHeight: 0, width: '100%', maxWidth: bench.contentWidth, alignSelf: 'center', paddingHorizontal: 14, paddingTop: 16, gap: 10 },
+    frameWide: { paddingHorizontal: 28, paddingTop: 28, gap: 14 },
+    heading: { gap: 8 },
+    headingWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+    headingText: { flexShrink: 1, gap: 4 },
+    title: { fontSize: 29, lineHeight: 34, letterSpacing: -0.7, fontWeight: '800', color: bench.ink },
+    muted: { color: bench.muted, fontSize: 14, lineHeight: 20 },
+    buildLink: { alignSelf: 'flex-start', color: bench.ink, backgroundColor: bench.cobaltTint, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 6 },
+    buildLabel: { color: bench.cobalt, fontWeight: '700' },
+    buildAmount: { color: bench.ink, fontWeight: '800', fontVariant: ['tabular-nums'] },
+    searchBar: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
+    input: { minHeight: 44, minWidth: 0, borderWidth: 1, borderColor: bench.line, borderRadius: 6, backgroundColor: bench.surface, color: bench.ink, paddingHorizontal: 12, paddingVertical: 8 },
+    search: { flex: 1, fontSize: 16 },
+    secondary: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 6, backgroundColor: bench.surface, borderColor: bench.line, borderWidth: 1 },
+    secondaryActive: { backgroundColor: bench.cobaltTint, borderColor: bench.cobalt },
+    link: { color: bench.cobalt, fontSize: 13, fontWeight: '700' },
+    categoryRail: { flexGrow: 0, flexShrink: 0, height: 46 },
+    quickFilters: { alignItems: 'flex-start', gap: 6 },
+    filter: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 9, borderRadius: 5 },
+    quickFilter: { minHeight: 40, flexShrink: 0, backgroundColor: bench.surface, borderWidth: 1, borderColor: bench.line },
+    activeFilter: { backgroundColor: bench.cobaltTint, borderColor: bench.cobalt },
+    filterText: { color: bench.muted, fontSize: 13, fontWeight: '600' },
+    activeFilterText: { color: bench.cobalt, fontWeight: '800' },
+    catalogBody: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 16, paddingBottom: 12 },
+    sidebar: { width: 224, flexGrow: 0, backgroundColor: bench.surface, borderColor: bench.line, borderWidth: 1, borderRadius: 8 },
+    sidebarContent: { padding: 12, gap: 12 },
+    filterHeading: { color: bench.ink, fontSize: 15, fontWeight: '700' },
+    filterControls: { backgroundColor: bench.panel, borderBottomWidth: 1, borderColor: bench.line, padding: 12, gap: 12 },
+    specFields: { gap: 6 },
+    listRegion: { flex: 1, minWidth: 0, minHeight: 0, backgroundColor: bench.surface, borderColor: bench.line, borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
+    results: { minHeight: 44, paddingHorizontal: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    resultsText: { color: bench.ink, fontSize: 14, fontWeight: '700' },
     partsList: { flex: 1, minHeight: 0, width: '100%' },
-    emptyState: { alignItems: 'center', padding: 24 },
-    card: { backgroundColor: '#fff', padding: 16, borderRadius: 8, marginBottom: 12, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 4, elevation: 2 },
-    cardHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
-    category: { fontSize: 12, color: '#666', textTransform: 'uppercase' },
-    price: { fontSize: 16, fontWeight: 'bold', color: '#2e7d32' },
-    name: { fontSize: 18, marginBottom: 16, color: '#171717' },
-    addButton: { backgroundColor: '#1976d2', padding: 10, borderRadius: 6, alignItems: 'center' },
-    retryButton: { backgroundColor: '#d32f2f', padding: 10, borderRadius: 6, alignItems: 'center', marginTop: 12 },
-    addButtonText: { color: '#fff', fontWeight: 'bold' },
-    statusText: { marginTop: 12, color: '#555', textAlign: 'center' },
-    errorText: { color: '#b42318', fontSize: 16, textAlign: 'center' },
-    specRail: { flexGrow: 0, flexShrink: 0, height: 42, marginBottom: 12 },
-    specFilters: { gap: 8, alignItems: 'center' },
-    specInput: {
-        minWidth: 140,
-        height: 36,
-        borderWidth: 1,
-        borderColor: '#b7c0cc',
-        borderRadius: 8,
-        backgroundColor: '#fff',
-        color: '#171717',
-        paddingHorizontal: 10,
-        fontSize: 13,
-    },
-    clearFiltersButton: { marginTop: 12, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 6, backgroundColor: '#1976d2' },
-    clearFiltersText: { color: '#fff', fontWeight: 'bold' },
-    clearSpecButton: {
-        height: 36,
-        justifyContent: 'center',
-        paddingHorizontal: 12,
-        borderRadius: 8,
-        backgroundColor: '#e5e7eb',
-    },
-    clearSpecText: { color: '#1f2937', fontSize: 13, fontWeight: '600' },
+    list: { flexGrow: 1 },
+    columnHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, minHeight: 36, backgroundColor: bench.panel, borderTopWidth: 1, borderColor: bench.line },
+    partRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, minHeight: 60, borderTopWidth: 1, borderColor: bench.line },
+    partRowNarrow: { flexWrap: 'wrap', columnGap: 8, rowGap: 8 },
+    name: { flex: 1, minWidth: 0, color: bench.ink, fontSize: 15, lineHeight: 20, fontWeight: '700' },
+    nameNarrow: { flexBasis: '100%' },
+    category: { width: 120, color: bench.muted, fontSize: 13 },
+    categoryNarrow: { flexGrow: 1, width: 'auto' },
+    price: { width: 96, color: bench.ink, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'right' },
+    priceNarrow: { width: 'auto' },
+    columnLabel: { fontSize: 12, fontWeight: '700', color: bench.muted },
+    actionColumn: { width: 126 },
+    addButton: { width: 126, minHeight: 42, backgroundColor: bench.cobalt, borderRadius: 6, justifyContent: 'center', alignItems: 'center' },
+    addedButton: { backgroundColor: bench.cobaltTint },
+    addButtonText: { color: bench.surface, fontSize: 13, fontWeight: '700' },
+    addedText: { color: bench.cobalt },
+    message: { alignItems: 'center', padding: 24, gap: 12 },
+    error: { color: bench.danger, textAlign: 'center' },
 });

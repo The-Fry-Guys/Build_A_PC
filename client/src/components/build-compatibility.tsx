@@ -3,9 +3,21 @@ import { Link, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useBuildCompatibility } from '@/hooks/use-build-compatibility';
 import { useBuild } from '@/hooks/useBuild';
+import { bench } from '@/constants/parts-bench';
+import type { CompatibilityCheck } from '@/lib/api';
+
+/** Gives the build rows and their matching checks the same visible reference. */
+export function issueLabel(check: CompatibilityCheck, index: number): string {
+  const label = check.outcome === 'UNKNOWN' ? 'Unknown'
+    : check.impact === 'HARD_CONFLICT' ? 'Conflict' : 'Recommendation';
+  return `${label} ${index + 1}`;
+}
 
 /** Explains server compatibility results, without blocking draft edits or saves. */
-export default function BuildCompatibilityPanel({ compact = false }: { compact?: boolean }) {
+export default function BuildCompatibilityPanel({ compact = false, onIssueLayout }: {
+  compact?: boolean;
+  onIssueLayout?: (code: string, top: number) => void;
+}) {
   const result = useBuildCompatibility();
   const { selectedParts } = useBuild();
   const [details, setDetails] = useState(false);
@@ -16,15 +28,17 @@ export default function BuildCompatibilityPanel({ compact = false }: { compact?:
       : result.isError ? 'Compatibility unavailable'
         : data?.status === 'RED' ? '✕ Compatibility conflicts'
           : data?.status === 'YELLOW' ? '⚠ Compatibility warnings' : '✓ No detected conflicts';
-  return <View style={[styles.panel, data && { borderColor: data.status === 'RED' ? '#b42318' : data.status === 'YELLOW' ? '#9a6700' : '#188038' }]}>
-    <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.heading}>{heading}</Text>
+  const tone = data?.status === 'RED' || result.isError ? 'danger' : data?.status === 'YELLOW' ? 'warning' : data?.status === 'GREEN' ? 'success' : null;
+  return <View style={[styles.panel, compact && styles.compact, tone && { backgroundColor: bench[`${tone}Tint`] }]}>
+    <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[styles.heading, tone && { color: bench[tone] }]}>{heading}</Text>
     {result.isError && !result.checking && <View>
       <Text style={styles.error}>{result.error.message}</Text>
       <Pressable accessibilityRole="button" onPress={() => { void result.refetch(); }} style={styles.button}><Text style={styles.buttonText}>Retry compatibility</Text></Pressable>
     </View>}
     {compact ? <Link href={'/my-build' as Href} style={styles.link}>View compatibility details in My Build</Link> : <>
-      {data?.checks.filter(check => check.outcome !== 'COMPATIBLE').map(check => <View key={check.code} style={[styles.check, check.outcome === 'INCOMPATIBLE' && check.impact === 'HARD_CONFLICT' && { borderLeftColor: '#b42318' }]}>
-        <Text style={styles.label}>{check.outcome === 'UNKNOWN' ? 'Unknown — missing information' : check.impact === 'HARD_CONFLICT' ? 'Conflict' : 'Recommendation'}</Text>
+      {data?.checks.filter(check => check.outcome !== 'COMPATIBLE').map((check, index) => <View key={check.code} style={styles.check}
+        onLayout={event => onIssueLayout?.(check.code, event.nativeEvent.layout.y)}>
+        <Text style={styles.label}>{issueLabel(check, index)}{check.outcome === 'UNKNOWN' ? ' · Missing information' : ''}</Text>
         <Text style={styles.text}>{check.message}</Text>
         <Text style={styles.text}>Parts: {check.part_ids.map(name).join(', ')}</Text>
       </View>)}
@@ -48,13 +62,14 @@ export default function BuildCompatibilityPanel({ compact = false }: { compact?:
 }
 
 const styles = StyleSheet.create({
-  panel: { backgroundColor: '#fff', borderColor: '#536174', borderWidth: 1, borderRadius: 8, padding: 12, gap: 8 },
-  heading: { color: '#171717', fontSize: 17, fontWeight: 'bold' },
-  text: { color: '#253044', fontSize: 14 },
-  label: { color: '#762b09', fontWeight: 'bold' },
-  check: { borderLeftWidth: 3, borderLeftColor: '#9a6700', paddingLeft: 8, gap: 4 },
-  error: { color: '#b42318' },
-  button: { alignSelf: 'flex-start', backgroundColor: '#e5e7eb', padding: 10, borderRadius: 6 },
-  buttonText: { color: '#253044', fontWeight: '600' },
-  link: { color: '#174b92', textDecorationLine: 'underline' },
+  panel: { backgroundColor: bench.surface, borderColor: bench.line, borderWidth: 1, borderRadius: 8, padding: 12, gap: 8 },
+  compact: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 16, rowGap: 4 },
+  heading: { color: bench.ink, fontSize: 16, fontWeight: '800' },
+  text: { color: bench.muted, fontSize: 14, lineHeight: 20 },
+  label: { color: bench.ink, fontWeight: '800' },
+  check: { borderTopWidth: 1, borderColor: bench.line, paddingTop: 8, gap: 4 },
+  error: { color: bench.danger },
+  button: { alignSelf: 'flex-start', backgroundColor: bench.surface, padding: 10, borderRadius: 6, borderWidth: 1, borderColor: bench.line },
+  buttonText: { color: bench.cobalt, fontWeight: '700' },
+  link: { color: bench.cobalt, textDecorationLine: 'underline', fontSize: 13 },
 });

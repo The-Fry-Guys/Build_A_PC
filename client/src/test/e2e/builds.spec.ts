@@ -24,10 +24,10 @@ test('a signed-in user can save and reopen a build with a budget', async ({ page
   await page.getByLabel('Build name').fill(buildName);
   await page.getByRole('button', { name: 'Submit', exact: true }).click();
   await expect(page).toHaveURL(/\/builds$/);
-  const savedBuild = page.getByText(buildName, { exact: true }).filter({ visible: true }).locator('..');
+  const savedBuild = page.getByRole('listitem').filter({ has: page.getByText(buildName, { exact: true }) }).filter({ visible: true });
   await expect(savedBuild).toBeVisible();
-  await expect(savedBuild.getByText('Budget: $500.00')).toBeVisible();
-  await savedBuild.getByRole('button', { name: 'Edit Build' }).click();
+  await expect(savedBuild.getByLabel('Budget: $500.00', { exact: true })).toBeVisible();
+  await savedBuild.getByRole('button', { name: `Open in My Build: ${buildName}` }).click();
   await expect(page).toHaveURL(/\/my-build$/);
   await expect(page.getByText('Demo CPU', { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByText('$199.99/$500.00').filter({ visible: true })).toBeVisible();
@@ -47,10 +47,10 @@ test('a signed-in user can save and reopen a build with a budget', async ({ page
   expect(updated.name).toBe(buildName);
   expect(updated.parts).toEqual([expect.objectContaining({ name: 'Demo CPU', quantity: 1 })]);
   await expect(page).toHaveURL(/\/builds$/);
-  await expect(savedBuild.getByText('Budget: $600.00')).toBeVisible();
+  await expect(savedBuild.getByLabel('Budget: $600.00', { exact: true })).toBeVisible();
   await page.reload();
-  await expect(savedBuild.getByText('Budget: $600.00')).toBeVisible();
-  await savedBuild.getByRole('button', { name: 'Edit Build', exact: true }).click();
+  await expect(savedBuild.getByLabel('Budget: $600.00', { exact: true })).toBeVisible();
+  await savedBuild.getByRole('button', { name: `Open in My Build: ${buildName}` }).click();
   await expect(page.getByText('$199.99/$600.00').filter({ visible: true })).toBeVisible();
 });
 

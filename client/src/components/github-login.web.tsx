@@ -1,6 +1,7 @@
 import * as AuthSession from 'expo-auth-session';
 import { useMemo, useState } from 'react';
-import { Button, View } from 'react-native';
+import { View } from 'react-native';
+import BenchAction from '@/components/bench-action';
 
 import { useSession } from '@/auth/session-provider';
 import { createGitHubAttempt } from '@/lib/github-flow';
@@ -28,7 +29,7 @@ function Attempt({ onFinish, onError }: { onFinish: () => void; onError: (messag
 
   return <View>
     {!clientId && <ThemedText>GitHub web client ID is not configured.</ThemedText>}
-    <Button title={busy ? 'Signing in…' : 'Sign in with GitHub'} disabled={!clientId || !run || busy}
+    <BenchAction label={busy ? 'Signing in…' : 'Sign in with GitHub'} disabled={!clientId || !run || busy}
       onPress={() => {
         if (!run || busy) return;
         setBusy(true);

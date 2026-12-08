@@ -1,0 +1,29 @@
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.main:focus {
+  outline: none;
+}
+
+.skip {
+  position: fixed;
+  z-index: 100;
+  top: 8px;
+  left: 8px;
+  transform: translateY(calc(-100% - 12px));
+  background: #fff;
+  color: #204bd4;
+  border: 2px solid #204bd4;
+  border-radius: 6px;
+  padding: 10px 14px;
+  font: 700 14px system-ui, sans-serif;
+}
+
+.skip:focus {
+  transform: none;
+}

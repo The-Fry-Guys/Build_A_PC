@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T06:17:46+00:00",
+  "title": "Design System: Build A PC",
+  "extensions": {
+    "breakpoints": [
+      {
+        "name": "wide",
+        "value": "880px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "refersTo": "primary-action",
+      "description": "Adds a part or saves the build.",
+      "html": "<button class=\"ds-primary\">Add to Build</button>",
+      "css": ".ds-primary { background:#204bd4; color:#fff; border:0; border-radius:6px; min-height:42px; padding:0 14px; font-weight:700; } .ds-primary:focus-visible { outline:2px solid #15233d; outline-offset:2px; }"
+    },
+    {
+      "name": "Price field",
+      "kind": "input",
+      "description": "Accepts an exact catalog price bound.",
+      "html": "<label class=\"ds-price\">Max ($)<input value=\"180\"></label>",
+      "css": ".ds-price { display:grid; gap:4px; color:#475873; font:600 12px system-ui; } .ds-price input { padding:8px; min-height:22px; border:1px solid #cbd6e6; border-radius:6px; color:#15233d; font-variant-numeric:tabular-nums; }"
+    },
+    {
+      "name": "Selected category",
+      "kind": "chip",
+      "description": "Marks the category applied to the catalog.",
+      "html": "<button class=\"ds-category\" aria-pressed=\"true\">CPU</button>",
+      "css": ".ds-category { min-height:40px; padding:0 9px; border:1px solid #204bd4; border-radius:5px; background:#e9efff; color:#204bd4; font-weight:800; }"
+    },
+    {
+      "name": "Conflict label",
+      "kind": "custom",
+      "description": "Uses the same check number as the compatibility panel.",
+      "html": "<button class=\"ds-issue\">Conflict 1</button>",
+      "css": ".ds-issue { padding:6px 0; border:0; background:transparent; color:#a32322; font-weight:700; text-decoration:underline; }"
+    },
+    {
+      "name": "Build summary",
+      "kind": "card",
+      "refersTo": "build-summary",
+      "description": "Keeps known spending, the budget, and save actions together.",
+      "html": "<div class=\"ds-total\"><small>Build total</small><strong>$872.91/$900.00</strong><small>$27.09 remaining</small></div>",
+      "css": ".ds-total { display:grid; gap:4px; padding:16px; color:#fff; background:#152745; border-radius:8px; font-family:system-ui; } .ds-total strong { font-size:25px; font-variant-numeric:tabular-nums; } .ds-total small { color:#d7e4ff; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Parts Bench",
+    "overview": "A compact workspace for comparing prices, tracking spend, and tracing a compatibility result back to its parts."
+  }
+}
