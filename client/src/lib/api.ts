@@ -264,6 +264,25 @@ export interface CatalogRequest extends DirectoryRequest {
   category?: string;
   minPrice?: number;
   maxPrice?: number;
+  // CPU
+  minCores?: number;
+  maxTdp?: number;
+  microarchitecture?: string;
+  // Motherboard
+  socket?: string;
+  formFactor?: string;
+  minMemorySlots?: number;
+  // Video Card
+  chipset?: string;
+  minMemory?: number;
+  maxLength?: number;
+  // Power Supply
+  minWattage?: number;
+  efficiency?: string;
+  modular?: string;
+  // Case
+  caseType?: string;
+  color?: string;
 }
 
 /** Encodes search terms so literal punctuation cannot become URL parameters. */
@@ -286,6 +305,30 @@ export function getCatalogParts(input: CatalogRequest): Promise<DirectoryPage<Ca
   if (input.category) params.set('category', input.category);
   if (input.minPrice !== undefined) params.set('minPrice', String(input.minPrice));
   if (input.maxPrice !== undefined) params.set('maxPrice', String(input.maxPrice));
+
+  // CPU filters
+  if (input.minCores !== undefined) params.set('minCores', String(input.minCores));
+  if (input.maxTdp !== undefined) params.set('maxTdp', String(input.maxTdp));
+  if (input.microarchitecture?.trim()) params.set('microarchitecture', input.microarchitecture.trim());
+
+  // Motherboard filters
+  if (input.socket?.trim()) params.set('socket', input.socket.trim());
+  if (input.formFactor?.trim()) params.set('formFactor', input.formFactor.trim());
+  if (input.minMemorySlots !== undefined) params.set('minMemorySlots', String(input.minMemorySlots));
+
+  // Video card filters
+  if (input.chipset?.trim()) params.set('chipset', input.chipset.trim());
+  if (input.minMemory !== undefined) params.set('minMemory', String(input.minMemory));
+  if (input.maxLength !== undefined) params.set('maxLength', String(input.maxLength));
+
+  // Power supply filters
+  if (input.minWattage !== undefined) params.set('minWattage', String(input.minWattage));
+  if (input.efficiency?.trim()) params.set('efficiency', input.efficiency.trim());
+  if (input.modular?.trim()) params.set('modular', input.modular.trim());
+
+  // Case filters
+  if (input.caseType?.trim()) params.set('caseType', input.caseType.trim());
+  if (input.color?.trim()) params.set('color', input.color.trim());
   return request(`/parts?${params.toString()}`, { method: 'GET', signal: input.signal }, false);
 }
 

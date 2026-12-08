@@ -21,11 +21,19 @@ fun directoryPage(page: Int, size: Int): PageRequest {
     return PageRequest.of(page, size, Sort.by("id"))
 }
 
-/** Builds literal substring predicates and an optional exact UUID match without raw SQL. */
-fun <T : Any> directorySearch(query: String, vararg fields: String): Specification<T> {
+internal data class DirectorySearchTerm(val pattern: String, val id: UUID?)
+
+/** Prepares a literal LIKE pattern and an optional exact UUID match. */
+internal fun directorySearchTerm(query: String): DirectorySearchTerm {
     val term = query.trim().lowercase(Locale.ROOT)
     val pattern = "%${term.replace("!", "!!").replace("%", "!%").replace("_", "!_")}%"
     val id = runCatching { UUID.fromString(term) }.getOrNull()
+    return DirectorySearchTerm(pattern, id)
+}
+
+/** Builds literal substring predicates and an optional exact UUID match without raw SQL. */
+fun <T : Any> directorySearch(query: String, vararg fields: String): Specification<T> {
+    val (pattern, id) = directorySearchTerm(query)
     return Specification { root, _, builder ->
         val matches = fields.map { field ->
             builder.like(builder.lower(root.get<String>(field)), pattern, '!')
