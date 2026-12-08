@@ -137,8 +137,10 @@ class CatalogPartController(
         ).any { it != null }
 
         val parts = if (hasSpecFilters) {
+            val search = normalizedQ?.let(::directorySearchTerm)
             repository.findFilteredWithSpecs(
-                q = normalizedQ,
+                searchPattern = search?.pattern,
+                searchId = search?.id,
                 category = selectedCategory,
                 minPrice = minPrice,
                 maxPrice = maxPrice,

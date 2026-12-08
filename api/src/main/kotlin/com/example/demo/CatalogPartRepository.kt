@@ -51,9 +51,10 @@ interface CatalogPartRepository : JpaRepository<CatalogPart, UUID>, JpaSpecifica
             LEFT JOIN public.video_card_details gpu ON gpu.part_id = cp.id
             LEFT JOIN public.power_supply_details psu ON psu.part_id = cp.id
             LEFT JOIN public.case_details pc_case ON pc_case.part_id = cp.id
-            WHERE (CAST(:q AS text) IS NULL
-                   OR LOWER(cp.name) LIKE LOWER(CONCAT('%', CAST(:q AS text), '%'))
-                   OR LOWER(cp.category) LIKE LOWER(CONCAT('%', CAST(:q AS text), '%')))
+            WHERE (CAST(:searchPattern AS text) IS NULL
+                   OR LOWER(cp.name) LIKE CAST(:searchPattern AS text) ESCAPE '!'
+                   OR LOWER(cp.category) LIKE CAST(:searchPattern AS text) ESCAPE '!'
+                   OR cp.id = CAST(:searchId AS uuid))
               AND (CAST(:category AS text) IS NULL OR cp.category = CAST(:category AS text))
               AND (CAST(:minPrice AS numeric) IS NULL OR (cp.price IS NOT NULL AND cp.price >= CAST(:minPrice AS numeric)))
               AND (CAST(:maxPrice AS numeric) IS NULL OR (cp.price IS NOT NULL AND cp.price <= CAST(:maxPrice AS numeric)))
@@ -81,9 +82,10 @@ interface CatalogPartRepository : JpaRepository<CatalogPart, UUID>, JpaSpecifica
             LEFT JOIN public.video_card_details gpu ON gpu.part_id = cp.id
             LEFT JOIN public.power_supply_details psu ON psu.part_id = cp.id
             LEFT JOIN public.case_details pc_case ON pc_case.part_id = cp.id
-            WHERE (CAST(:q AS text) IS NULL
-                   OR LOWER(cp.name) LIKE LOWER(CONCAT('%', CAST(:q AS text), '%'))
-                   OR LOWER(cp.category) LIKE LOWER(CONCAT('%', CAST(:q AS text), '%')))
+            WHERE (CAST(:searchPattern AS text) IS NULL
+                   OR LOWER(cp.name) LIKE CAST(:searchPattern AS text) ESCAPE '!'
+                   OR LOWER(cp.category) LIKE CAST(:searchPattern AS text) ESCAPE '!'
+                   OR cp.id = CAST(:searchId AS uuid))
               AND (CAST(:category AS text) IS NULL OR cp.category = CAST(:category AS text))
               AND (CAST(:minPrice AS numeric) IS NULL OR (cp.price IS NOT NULL AND cp.price >= CAST(:minPrice AS numeric)))
               AND (CAST(:maxPrice AS numeric) IS NULL OR (cp.price IS NOT NULL AND cp.price <= CAST(:maxPrice AS numeric)))
@@ -105,7 +107,8 @@ interface CatalogPartRepository : JpaRepository<CatalogPart, UUID>, JpaSpecifica
         nativeQuery = true,
     )
     fun findFilteredWithSpecs(
-        @Param("q") q: String?,
+        @Param("searchPattern") searchPattern: String?,
+        @Param("searchId") searchId: UUID?,
         @Param("category") category: String?,
         @Param("minPrice") minPrice: BigDecimal?,
         @Param("maxPrice") maxPrice: BigDecimal?,
