@@ -343,8 +343,9 @@ Google verification has separate tests. No real provider login is needed.
 Run account repository tests alone with
 `./gradlew test --tests com.example.demo.AccountRepositoryTests`.
 
-To verify the actual Supabase connection, supply `DB_URL`, `DB_USER`, and `DB_PASSWORD` through
-your existing secret mechanism and run `./gradlew supabaseTest` from `api/`. This separate,
+To verify the actual Supabase connection, export `COMPOSE_DB_URL`, `DB_USER`, and
+`DB_PASSWORD` through your existing secret mechanism and run `./gradlew supabaseTest`
+from `api/`. Set `COMPOSE_DB_URL` to the Supabase JDBC URL for this test. This separate,
 explicitly invoked task verifies the PostgreSQL driver, Supabase hostname, connection
 validity, `SELECT 1`, and a bounded catalog repository query. It uses read-only
 transactions, disables schema changes and SQL initialization, and works with an empty

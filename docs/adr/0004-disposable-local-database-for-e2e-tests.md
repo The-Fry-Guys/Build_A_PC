@@ -4,7 +4,7 @@
 **Date:** 2026-12-02  
 **Deciders:** The-Fry-Guys  
 **Supersedes:** [ADR-0001](0001-switch-database-hosting-to-supabase.md), replacing its blanket database-hosting choice while retaining Supabase for deployed environments
-**Related PR(s):** Pending: local-first Compose change (implemented in commit `e744429`)
+**Related PR(s):** [PR #71](https://github.com/The-Fry-Guys/Build_A_PC/pull/71)
 
 ---
 
@@ -41,5 +41,4 @@ choice, not its selection of Supabase for deployed environments.
 - **Bad:** Contributors need Docker, and local and hosted database settings must
   stay distinct.
 - **Follow-up:** Keep the E2E profile guarded against production profiles and
-  hosted database URLs, maintain fixture data, and add the implementing PR link
-  when it is opened.
+  hosted database URLs, and maintain fixture data.
