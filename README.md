@@ -2,39 +2,173 @@
 
 Project 3 for CST438 Software Engineering
 
-## Quick setup
+## Quick setup and launch steps
+
+You can access the currently hosted website at:
+[https://build-a-pc-bprm.onrender.com/](https://build-a-pc-bprm.onrender.com/)
+
+After creating `.env`, run the matching command from the repository root to load
+its variables into the current terminal before running tests or local commands.
+Docker Compose also reads the root `.env` automatically.
+
+**Linux/macOS (Bash):**
+
+```bash
+set -a
+source .env
+set +a
+```
+
+**Windows (PowerShell; for the simple `KEY=value` entries in `.env`):**
+
+```powershell
+Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
+  $name, $value = $_ -split '=', 2
+  Set-Item -Path "Env:$($name.Trim())" -Value $value.Trim()
+}
+```
+
+### Local Website, API, Database
+
+1. From terminal clone repo and enter it:
 
 ```bash
 git clone https://github.com/The-Fry-Guys/Build_A_PC.git
 cd Build_A_PC
 cp .env.example .env
 cp client/.env.example client/.env
-sed -e "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" -e "s|^APP_JWT_SECRET_BASE64=.*|APP_JWT_SECRET_BASE64=$(openssl rand -base64 32)|" .env > .env.tmp && mv .env.tmp .env
 ```
 
-### Local API and database
-
+2. Fill in the root .env with a local database password and API signing key. OAuth settings are only needed if you want to sign in; guest catalog browsing works without them.
+3. Start website, API, and database:
 ```bash
 docker compose up --build
 ```
+4. Open [http://localhost:8081](http://localhost:8081). The API health check is located at [http://localhost:8080/actuator/health](http://localhost:8080)
 
-### Hosted Render API and Supabase database
+#### To Stop:
+1. Stop everything with `Ctrl+C`, then run `docker compose down` from the repository root.
+
+The local database starts without catalog parts.
+
+### Local Website with hosted API and database
+From the repository root, run:
 
 ```bash
 docker compose -f compose.yml -f compose.hosted.yml --profile hosted up --build
 ```
+
+Open [http://localhost:8081](http://localhost:8081). This runs the website on your computer and uses the Render API and its Supabase database. Stop it with:
+
+```bash
+docker compose -f compose.yml -f compose.hosted.yml --profile hosted down
+```
+
+### Android App
+
+For emulator development against the local API:
+
+1. Start the local Compose stack using the steps above.
+2. Install Android Studio and its Android SDK; create and start an emulator.
+3. From `client/`, install dependencies and launch the app:
+
+   `npm ci`<br>
+   `npm run android:emulator`
+
+The emulator uses 10.0.2.2 to reach the API running on your computer.
+
+To build and install the standalone APK configured for the hosted Render API, start the Pixel_9 emulator, then run this from `client/`:
+
+`npm ci`<br>
+`npm run android:emulator:apk`
+
+That script targets Render directly; it does not use the local Compose API.
+
+## Quick Testing Steps
+
+Needs Docker, Node.js 24, and Java 21.
+
+### API tests & Coverage
+
+Docker must be running.
+
+1. From `api/`:
+```bash
+./gradlew build --no-daemon --console=plain
+```
+
+### Website & App Tests
+
+1. From `client/`:
+
+```bash
+npm ci
+npm tsc --noEmit
+npm test -- --runInBand --coverage --forceExit
+```
+
+To also run the Expo Android App and web export checks:
+
+```bash
+npx expo export --platform android --output-dir dist/android
+npx expo export --platform web --output-dir dist/web
+```
+
+### Browser tests on desktop and mobile
+
+Docker Desktop must be launched.
+
+These use their own disposable API and database. Run from the repository root:
+
+```bash
+docker compose --env-file /dev/null -f compose.e2e.yml -p buildapc-e2e up --build -d
+```
+
+Then from `client/`:
+
+```bash
+npm ci
+npx playwright install chromium
+npm run test:e2e -- --workers=1
+```
+
+When the tests finish, return to the repository root and remove the test stack and its data:
+
+```bash
+docker compose --env-file /dev/null -f compose.e2e.yml -p buildapc-e2e down --volumes
+```
+
+These browser tests cover desktop and mobile layouts, guest browsing, and test-account build flows. They use fixture sign-in, so they do not test real GitHub or Google login.
+
+### Importer tests
+
+From the repository root:
+
+```bash
+python3 -B -m unittest discover -s scripts/tests -v
+```
+
+### Supabase connection check
+
+This is an optional, read-only API test. From `api/`, provide `COMPOSE_DB_URL`, `DB_USER`, and `DB_PASSWORD` to the shell, then run:
+
+```bash
+./gradlew supabaseTest
+```
+
+The task does not load `.env` files. In this branch it expects `COMPOSE_DB_URL` for the JDBC URL, along with `DB_USER` and `DB_PASSWORD`.
+
+
+
 
 > **Compatibility catalog status:** the compatibility CSVs are structurally
 > aligned with V4, but their data is incomplete. In the reviewed archive, 1,985
 > of 4,973 motherboards have memory/M.2 specifications, 644 of 2,744 case fans
 > lack header counts, and 80 of 368 liquid coolers lack radiator sizes. The
 > current checker also cannot verify legacy 6-pin GPU power or CPU EPS connector
-> needs, and has known missing-data handling gaps. Stage and merge the CSVs by
-> `part_id`; do not import blanks over existing values. The file
-> `catalog_part_provenance.csv` maps to columns on `catalog_parts`; it is not a
-> table in this schema. See
-> [compatibility data requirements](docs/compatibility-data-requirements.md) and
-> the [psql import script](compatibility_csv_import.sql).
+> needs.
+
+---
 
 ## Project documentation
 
@@ -343,9 +477,8 @@ Google verification has separate tests. No real provider login is needed.
 Run account repository tests alone with
 `./gradlew test --tests com.example.demo.AccountRepositoryTests`.
 
-To verify the actual Supabase connection, export `COMPOSE_DB_URL`, `DB_USER`, and
-`DB_PASSWORD` through your existing secret mechanism and run `./gradlew supabaseTest`
-from `api/`. Set `COMPOSE_DB_URL` to the Supabase JDBC URL for this test. This separate,
+To verify the actual Supabase connection, supply `DB_URL`, `DB_USER`, and `DB_PASSWORD` through
+your existing secret mechanism and run `./gradlew supabaseTest` from `api/`. This separate,
 explicitly invoked task verifies the PostgreSQL driver, Supabase hostname, connection
 validity, `SELECT 1`, and a bounded catalog repository query. It uses read-only
 transactions, disables schema changes and SQL initialization, and works with an empty
