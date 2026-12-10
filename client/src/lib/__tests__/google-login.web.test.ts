@@ -28,8 +28,10 @@ jest.mock('react-native', () => {
   return {
     Platform: { OS: 'web' },
     View: ({ children }: { children: unknown }) => React.createElement('div', null, children),
-    Button: ({ title, disabled, onPress }: { title: string; disabled: boolean; onPress: () => void }) =>
-      React.createElement('button', { disabled, onClick: onPress }, title),
+    StyleSheet: { create: (styles: unknown) => styles },
+    Text: ({ children }: { children: unknown }) => React.createElement('span', null, children),
+    Pressable: ({ children, disabled, onPress }: { children: unknown; disabled: boolean; onPress: () => void }) =>
+      React.createElement('button', { disabled, onClick: onPress }, children),
   };
 });
 jest.mock('../../components/themed-text', () => ({

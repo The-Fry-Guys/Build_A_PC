@@ -18,3 +18,10 @@ paths = [
   '''^api/src/test/resources/application-test\.properties$''',
   '''^api/src/test/kotlin/com/example/demo/(AppTokenServiceTests|JwtSecurityTests|SupabaseConnectionTests)\.kt$''',
 ]
+
+[[allowlists]]
+description = "Reviewed public-key-like values in a historical Codex session transcript"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^codex-session-01a22ec0-5728-7621-b8f9-e6c29a58e6d2\.md$''',
+]

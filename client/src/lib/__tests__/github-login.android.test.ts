@@ -38,6 +38,8 @@ jest.mock('react-native', () => {
   return {
     Platform: { OS: 'android' },
     View: ({ children }: { children: unknown }) => React.createElement('div', null, children),
+    StyleSheet: { create: (styles: unknown) => styles },
+    Text: ({ children }: { children: unknown }) => React.createElement('span', null, children),
     ActivityIndicator: () => React.createElement('span', { role: 'progressbar' }),
     Button: ({ title, disabled, onPress }: { title: string; disabled: boolean; onPress: () => void }) =>
       React.createElement('button', { disabled, onClick: onPress }, title),

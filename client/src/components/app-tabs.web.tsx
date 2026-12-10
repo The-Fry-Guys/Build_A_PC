@@ -8,20 +8,19 @@ import {
 } from 'expo-router/ui';
 import type { ComponentProps } from 'react';
 import type { Href } from 'expo-router';
-import { Pressable, View, StyleSheet } from 'react-native';
+import { Pressable, Text, View, StyleSheet } from 'react-native';
 
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { bench } from '@/constants/parts-bench';
+import { PageMain, SkipLink } from '@/components/web-landmarks';
 import { useSession } from '@/auth/session-provider';
 
-import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
 
 /** Handles App Tabs. */
 export default function AppTabs() {
   const { user } = useSession();
   return (
-    <Tabs style={{ flex: 1, minHeight: 0, height: '100vh', position: 'relative', overflow: 'hidden' }}>
-      <TabSlot style={{ flex: 1, minHeight: 0, paddingBottom: 88, overflow: 'hidden' }} />
+    <Tabs style={styles.tabs}>
+      <SkipLink />
       <TabList asChild>
         <CustomTabList>
           <TabTrigger name="index" href="/" asChild>
@@ -37,7 +36,7 @@ export default function AppTabs() {
             <TabButton hidden={!user}>Builds</TabButton>
           </TabTrigger>
           <TabTrigger name="community" href={'/community' as Href} asChild>
-            <TabButton>Community</TabButton>
+            <TabButton hidden={!user}>Community</TabButton>
           </TabTrigger>
           <TabTrigger name="profile" href={'/profile' as Href} asChild>
             <TabButton hidden={!user}>Profile</TabButton>
@@ -47,6 +46,7 @@ export default function AppTabs() {
           </TabTrigger>
         </CustomTabList>
       </TabList>
+      <PageMain><TabSlot style={styles.slot} /></PageMain>
     </Tabs>
   );
 }
@@ -56,15 +56,11 @@ type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> & Pick<ComponentProps<typ
 
 /** Renders a browser navigation link while keeping hidden admin links out of accessibility navigation. */
 export function TabButton({ children, isFocused, hidden, ...props }: TabButtonProps) {
+  const currentPage = isFocused ? { 'aria-current': 'page' as const } : {};
   return (
-    <Pressable {...props} accessibilityRole="link" style={({ pressed }) => [hidden && { display: 'none' }, pressed && styles.pressed]}>
-      <ThemedView
-        type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
-        style={styles.tabButtonView}>
-        <ThemedText type="small" themeColor={isFocused ? 'text' : 'textSecondary'}>
-          {children}
-        </ThemedText>
-      </ThemedView>
+    <Pressable {...props} {...currentPage} accessibilityRole="link"
+      style={({ pressed }) => [styles.tab, hidden && styles.hidden, isFocused && styles.tabActive, pressed && styles.pressed]}>
+      <Text style={[styles.tabText, isFocused && styles.tabTextActive]}>{children}</Text>
     </Pressable>
   );
 }
@@ -73,46 +69,30 @@ export function TabButton({ children, isFocused, hidden, ...props }: TabButtonPr
 export function CustomTabList(props: TabListProps) {
   return (
     <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          Build a PC
-        </ThemedText>
-
-        {props.children}
-      </ThemedView>
+      <View style={styles.innerContainer}>
+        <Text style={styles.brandText}>Build a PC</Text>
+        <nav aria-label="Primary" style={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', maxWidth: '100%' }}>
+          {props.children}
+        </nav>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  tabListContainer: {
-    position: 'absolute',
-    width: '100%',
-    bottom: 12,
-    padding: Spacing.three,
-    justifyContent: 'center',
-    alignItems: 'center',
-    flexDirection: 'row',
-  },
+  tabs: { flex: 1, minHeight: 0, height: '100dvh', overflow: 'hidden' },
+  slot: { flex: 1, minHeight: 0, overflow: 'hidden' },
+  tabListContainer: { backgroundColor: bench.navy },
   innerContainer: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexGrow: 0,
-    gap: Spacing.two,
-    maxWidth: MaxContentWidth,
+    width: '100%', maxWidth: bench.contentWidth, alignSelf: 'center',
+    paddingHorizontal: 14, paddingVertical: 7, minHeight: 54, columnGap: 24,
+    flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap',
   },
-  brandText: {
-    marginRight: 'auto',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  tabButtonView: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
-  },
+  brandText: { color: bench.surface, fontSize: 16, fontWeight: '800', paddingVertical: 6 },
+  tab: { paddingHorizontal: 9, minHeight: 40, justifyContent: 'center', borderRadius: 5 },
+  tabActive: { backgroundColor: bench.cobalt },
+  tabText: { color: bench.onNavy, fontSize: 13, fontWeight: '700' },
+  tabTextActive: { color: bench.surface },
+  pressed: { opacity: 0.8 },
+  hidden: { display: 'none' },
 });

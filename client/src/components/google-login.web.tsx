@@ -1,6 +1,7 @@
 import * as AuthSession from 'expo-auth-session';
 import { useMemo, useState } from 'react';
-import { Button, View } from 'react-native';
+import { View } from 'react-native';
+import BenchAction from '@/components/bench-action';
 
 import { useSession } from '@/auth/session-provider';
 import { createGoogleAttempt } from '@/lib/google-flow';
@@ -44,8 +45,8 @@ function Attempt({
   );
 
   return (
-    <Button
-      title={busy ? 'Signing in with Google…' : 'Sign in with Google'}
+    <BenchAction
+      label={busy ? 'Signing in with Google…' : 'Sign in with Google'}
       disabled={!clientId || !run || busy}
       onPress={() => {
         if (!run || busy) return;

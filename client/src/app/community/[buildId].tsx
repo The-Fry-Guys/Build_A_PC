@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import BuildReviews from '../../screens/BuildReview';
-import { useSession } from '../../auth/session-provider'; // adjust hook name if different
+import { useSession } from '../../auth/session-provider';
 
 export default function BuildReviewsRoute() {
     const { buildId, buildName, author } = useLocalSearchParams<{

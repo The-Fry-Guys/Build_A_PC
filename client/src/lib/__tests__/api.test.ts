@@ -1,4 +1,4 @@
-import { ApiError, exchangeGitHubCode, exchangeGoogleCode, exchangeGoogleIdToken, getMe, previewCompatibility, updateProfile, updateSavedBuild, updateSavedBuildBudget, type SavedBuildDetail, type SavedBuildInput } from '../api';
+import { ApiError, exchangeGitHubCode, exchangeGoogleCode, exchangeGoogleIdToken, getCatalogPart, getMe, previewCompatibility, updateProfile, updateSavedBuild, updateSavedBuildBudget, type SavedBuildDetail, type SavedBuildInput } from '../api';
 import { tokenStore } from '../tokenStore';
 
 jest.mock('../tokenStore', () => ({
@@ -88,6 +88,23 @@ test('me sends the stored app JWT', async () => {
   expect(new Headers(options.headers).get('Authorization')).toBe(
     'Bearer stored-app-jwt',
   );
+});
+
+test('part detail loads public compatibility specifications without a JWT', async () => {
+  fetchMock.mockResolvedValue(response(200, {
+    part_id: 'part-1', category: 'cpu', name: 'Example CPU', price: 199.99, created_at: '2026-01-01T00:00:00Z',
+    specification_verified: true,
+    compatibility_specifications: [{ label: 'CPU socket', value: 'AM5' }],
+  }));
+
+  await expect(getCatalogPart('part-1')).resolves.toMatchObject({
+    compatibility_specifications: [{ label: 'CPU socket', value: 'AM5' }],
+  });
+
+  const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe('http://localhost:8080/api/v1/parts/part-1');
+  expect(options.method).toBe('GET');
+  expect(new Headers(options.headers).has('Authorization')).toBe(false);
 });
 
 test('missing token rejects me before making a request', async () => {

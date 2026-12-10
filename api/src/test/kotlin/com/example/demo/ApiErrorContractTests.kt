@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.post
 import java.util.UUID
 
 /** Verifies API error status codes, Problem Details fields, and response content types. */
-@MockitoBean(types = [UserRepository::class, JdbcTemplate::class, JwtDecoder::class])
+@MockitoBean(types = [UserRepository::class, JdbcTemplate::class, JwtDecoder::class, CompatibilitySnapshotRepository::class])
 @WebMvcTest(CatalogPartController::class, HelloController::class)
 @Import(SecurityConfig::class)
 class ApiErrorContractTests @Autowired constructor(private val mvc: MockMvc) {

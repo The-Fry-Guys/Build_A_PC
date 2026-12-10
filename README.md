@@ -2,6 +2,8 @@
 
 Project 3 for CST438 Software Engineering
 
+[Production web client](https://build-a-pc-bprm.onrender.com/)
+
 ## Quick setup
 
 ```bash
@@ -10,6 +12,26 @@ cd Build_A_PC
 cp .env.example .env
 cp client/.env.example client/.env
 sed -e "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" -e "s|^APP_JWT_SECRET_BASE64=.*|APP_JWT_SECRET_BASE64=$(openssl rand -base64 32)|" .env > .env.tmp && mv .env.tmp .env
+```
+
+For local tests or commands that need the root `.env`, export its values in the
+same terminal from the repository root:
+
+**Linux/macOS (Bash):**
+
+```bash
+set -a
+source .env
+set +a
+```
+
+**Windows (PowerShell, for the simple `KEY=value` entries in `.env`):**
+
+```powershell
+Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
+  $name, $value = $_ -split '=', 2
+  Set-Item -Path "Env:$($name.Trim())" -Value $value.Trim()
+}
 ```
 
 ### Local API and database
@@ -136,9 +158,8 @@ validation tests: `python3 -B -m unittest discover -s scripts/tests -v`.
 
 The API is deployed at <https://build-a-pc-w99e.onrender.com>; its health check is
 <https://build-a-pc-w99e.onrender.com/actuator/health>. The root
-[`render.yaml`](render.yaml) describes the API service. Expo web is currently run
-locally with Docker or Expo CLI; this repository does not configure a production
-web-client host. Keep database and OAuth credentials in Render's environment,
+[`render.yaml`](render.yaml) describes the API service.
+Keep database and OAuth credentials in Render's environment,
 never in Git or `EXPO_PUBLIC_*` values.
 
 ## Expo development
@@ -394,8 +415,9 @@ No refresh tokens or account linking are part of this increment.
 
 ## Google OAuth — web
 
-Google web and Android login paths are implemented. Real Android Google sign-in
-remains to be checked after registering the build's signing SHA-1.
+Google web and Android login paths are implemented. The native Android ID-token
+flow follows [Appendix I §4.3](project_requirements/cst438-docs/projects/p3/appendix_i_auth.md#43-google-two-code-paths).
+See the [production sign-in checklist](docs/demo.md#production-sign-in-checklist) for release verification.
 `POST /api/v1/auth/google` accepts web `{ code, code_verifier, redirect_uri }` or
 Android `{ idToken }` (never both), and returns `{ token, user }`. Both providers share app JWTs, `/me`, storage, and logout.
 

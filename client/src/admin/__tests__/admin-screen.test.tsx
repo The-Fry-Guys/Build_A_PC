@@ -51,15 +51,34 @@ beforeEach(() => {
   jest.mocked(useAdminDirectory).mockReturnValue(directory);
 });
 
-test('an admin can inspect approved record fields and page boundaries', async () => {
+test('an admin can inspect approved record fields without single-page controls', async () => {
   await render(<AdminScreen />);
   await waitFor(() => expect(screen.getByText('Admin tools')).toBeOnTheScreen());
   await fireEvent.press(screen.getByRole('button', { name: 'View details for Administrator' }));
   expect(screen.getByRole('button', { name: 'Hide details for Administrator' })).toBeExpanded();
   expect(screen.getByText('Role: ADMIN')).toBeOnTheScreen();
   expect(screen.getByText('ID: admin-id')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+});
+
+test('pagination disables only the control that would move past a page boundary', async () => {
+  const firstPage = { ...directory.data!, size: 1, totalElements: 2, totalPages: 2 };
+  jest.mocked(useAdminDirectory).mockReturnValue(directoryState({ data: firstPage }));
+  const view = await render(<AdminScreen />);
+  await waitFor(() => expect(screen.getByText('Page 1 of 2')).toBeOnTheScreen());
   expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+  await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+  expect(directory.setPage).toHaveBeenCalledWith(1);
+
+  jest.mocked(useAdminDirectory).mockReturnValue(directoryState({ page: 1, data: { ...firstPage, page: 1 } }));
+  await view.rerender(<AdminScreen />);
+  expect(screen.getByText('Page 2 of 2')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: 'Previous' }));
+  expect(directory.setPage).toHaveBeenLastCalledWith(0);
 });
 
 test('a restored regular account is redirected without mounting a directory', async () => {

@@ -1,41 +1,62 @@
 import React, { useEffect, useState } from 'react';
-import { useRouter, type Href } from 'expo-router';
+import { Link, useRouter, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 
+import { bench } from '@/constants/parts-bench';
+import RequestError from '@/components/request-error';
+import BenchDialog from '@/components/bench-dialog';
 import { useBuild } from '@/hooks/useBuild';
 import { useSession } from '@/auth/session-provider';
 import { getSavedBuild, getSavedBuilds } from '@/lib/api';
 
 const PAGE_SIZE = 20;
+const creationDateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
-/** Lists the signed-in user's saved builds and loads selected builds for editing. */
+function formatCreationDate(timestamp: string): string {
+    const date = new Date(timestamp);
+    return Number.isNaN(date.getTime()) ? 'Date unavailable' : creationDateFormat.format(date);
+}
+
+/** Lists the signed-in user's saved builds and opens the selected build in My Build. */
 export default function SavedBuilds() {
     const router = useRouter();
     const queryClient = useQueryClient();
+    const wide = useWindowDimensions().width >= bench.wideAt;
     const { user } = useSession();
-    const { loadBuild } = useBuild();
+    const { loadBuild, hasUnsavedChanges } = useBuild();
     const [searchInput, setSearchInput] = useState('');
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(0);
-    const [editingId, setEditingId] = useState<string | null>(null);
-    const [editError, setEditError] = useState('');
+    const [openingId, setOpeningId] = useState<string | null>(null);
+    const [openError, setOpenError] = useState<{ id: string; error: Error } | null>(null);
+    const [requestedBuild, setRequestedBuild] = useState<{ id: string; name: string } | null>(null);
+    const trimmedInput = searchInput.trim();
+    const searchPending = trimmedInput !== search;
 
     useEffect(() => {
-        const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(0); }, 250);
+        if (!searchPending) return;
+        const timeout = setTimeout(() => { setSearch(trimmedInput); setPage(0); }, 250);
         return () => clearTimeout(timeout);
-    }, [searchInput]);
+    }, [searchPending, trimmedInput]);
 
     const builds = useQuery({
-        queryKey: ['saved-builds', search, page],
+        queryKey: ['saved-builds', user?.id, search, page],
         queryFn: ({ signal }) => getSavedBuilds({ q: search, page, size: PAGE_SIZE, signal }),
         staleTime: 30_000,
     });
 
-    /** Loads one saved build's parts and routes back to the active builder. */
-    const editBuild = async (id: string) => {
-        setEditingId(id);
-        setEditError('');
+    const clearSearch = () => {
+        setSearchInput('');
+        setSearch('');
+        setPage(0);
+    };
+
+    /** Loads one saved build's parts before opening the builder. */
+    const openBuild = async (id: string) => {
+        if (openingId !== null) return;
+        setOpeningId(id);
+        setOpenError(null);
         try {
             const detail = await queryClient.fetchQuery({
                 queryKey: ['saved-build', user?.id, id],
@@ -51,63 +72,201 @@ export default function SavedBuilds() {
             })));
             router.push('/my-build' as Href);
         } catch (error) {
-            setEditError(error instanceof Error ? error.message : 'Could not load this build.');
+            setOpenError({ id, error: error instanceof Error ? error : new Error('Could not open this build.') });
         } finally {
-            setEditingId(null);
+            setOpeningId(null);
         }
     };
 
+    const refreshBuilds = { label: 'Refresh saved builds', onPress: () => {
+        setOpenError(null);
+        if (page > 0) {
+            void queryClient.invalidateQueries({ queryKey: ['saved-builds', user?.id], refetchType: 'none' });
+            setPage(0);
+        } else {
+            void builds.refetch();
+        }
+    } };
     const pageData = builds.data;
-    return <View style={styles.container}>
-        <Text style={styles.title}>Saved Builds</Text>
-        <TextInput accessibilityLabel="Search builds" placeholder="Search builds by name" placeholderTextColor="#737373"
-            value={searchInput} onChangeText={setSearchInput} style={styles.search} returnKeyType="search" />
-        {editError ? <Text accessibilityRole="alert" style={styles.error}>{editError}</Text> : null}
-        {builds.isLoading ? <View style={styles.centered}><ActivityIndicator size="large" color="#1976d2" /><Text style={styles.status}>Loading builds…</Text></View>
-            : builds.isError ? <View style={styles.centered}>
-                <Text accessibilityRole="alert" style={styles.error}>{builds.error.message}</Text>
-                <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={() => { void builds.refetch(); }}><Text style={styles.buttonText}>Retry</Text></TouchableOpacity>
-            </View>
-                : <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-                    {pageData?.content.map((build) => <View key={build.build_id} style={styles.card}>
-                        <Text style={styles.buildName}>{build.name}</Text>
-                        <Text style={styles.detail}>Budget: {build.budget == null ? 'Not set' : `$${build.budget.toFixed(2)}`}</Text>
-                        <Text style={styles.detail}>Price: {build.total_price === null ? 'Unavailable' : `$${build.total_price.toFixed(2)}`}</Text>
-                        <Text style={styles.detail}>Compatibility: <Text style={styles.notImplemented}>open Edit Build for live checks</Text></Text>
-                        <TouchableOpacity accessibilityRole="button" disabled={editingId !== null} style={styles.button} onPress={() => { void editBuild(build.build_id); }}>
-                            <Text style={styles.buttonText}>{editingId === build.build_id ? 'Loading…' : 'Edit Build'}</Text>
+    const total = pageData?.totalElements ?? 0;
+    const totalPages = pageData?.totalPages ?? 0;
+    const pageControlsDisabled = builds.isFetching || searchPending;
+    const previousDisabled = page === 0 || pageControlsDisabled;
+    const nextDisabled = page + 1 >= totalPages || pageControlsDisabled;
+
+    return (
+        <View style={styles.container}>
+            <View style={[styles.frame, wide && styles.frameWide]}>
+                <View style={styles.heading}>
+                    <Text accessibilityRole="header" style={styles.title}>Saved Builds</Text>
+                    <Text style={styles.detail}>Open a build in My Build to see its live compatibility checks.</Text>
+                </View>
+                <View style={styles.searchBar}>
+                    <TextInput accessibilityLabel="Search builds" placeholder="Search builds by name" placeholderTextColor={bench.muted}
+                        selectionColor={bench.cobalt} value={searchInput} onChangeText={setSearchInput} style={styles.search} returnKeyType="search" />
+                    {searchInput !== '' && <TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={clearSearch}>
+                        <Text style={styles.secondaryText}>Clear search</Text>
+                    </TouchableOpacity>}
+                </View>
+
+                <View style={styles.listRegion}>
+                    {builds.isLoading ? (
+                        <View style={styles.message}>
+                            <ActivityIndicator color={bench.cobalt} />
+                            <Text accessibilityLiveRegion="polite" style={styles.detail}>{searchInput.trim() ? 'Searching builds…' : 'Loading builds…'}</Text>
+                        </View>
+                    ) : builds.isError ? (
+                        <View style={styles.message}>
+                            <RequestError error={builds.error} resource="your saved builds" warnAboutDraft={hasUnsavedChanges}
+                                retry={refreshBuilds} recover={refreshBuilds} />
+                        </View>
+                    ) : <>
+                        <Text accessibilityLiveRegion="polite" style={styles.results}>
+                            {searchPending ? 'Searching builds…' : search ? `${total} ${total === 1 ? 'match' : 'matches'}` : `${total} saved ${total === 1 ? 'build' : 'builds'}`}
+                        </Text>
+                        {total === 0 ? (
+                            <View style={[styles.message, styles.divider]}>
+                                <Text style={styles.emptyTitle}>{search ? 'No builds match that search.' : 'No saved builds yet.'}</Text>
+                                {search
+                                    ? <Text style={styles.detail}>Change the name or clear the search to see all your builds.</Text>
+                                    : <Link href={'/my-build' as Href} style={styles.emptyLink}>Go to My Build</Link>}
+                            </View>
+                        ) : <>
+                            {wide && <View style={styles.columns}>
+                                <Text style={[styles.columnLabel, styles.buildColumn]}>Build</Text>
+                                <Text style={[styles.columnLabel, styles.amountColumn, styles.amountWide]}>Total</Text>
+                                <Text style={[styles.columnLabel, styles.amountColumn, styles.amountWide]}>Budget</Text>
+                                <View style={styles.openColumn} />
+                            </View>}
+                            <ScrollView key={`${search}:${page}`} style={styles.list} keyboardShouldPersistTaps="handled">
+                                <View accessibilityRole="list">
+                                    {pageData?.content.map(build => {
+                                        const opening = openingId === build.build_id;
+                                        const error = openError?.id === build.build_id ? openError.error : null;
+                                        const date = formatCreationDate(build.created_at);
+                                        const budgetLabel = build.budget === null ? 'Not set' : `$${build.budget.toFixed(2)}`;
+                                        const totalLabel = build.total_price === null ? 'Unavailable' : `$${build.total_price.toFixed(2)}`;
+                                        return (
+                                            <View key={build.build_id} accessibilityRole="listitem" style={[styles.divider, error && styles.errorRow]}>
+                                                <View style={[styles.row, !wide && styles.rowNarrow]}>
+                                                    <View style={[styles.buildColumn, !wide && styles.buildColumnNarrow]}>
+                                                        <Text style={styles.buildName}>{build.name}</Text>
+                                                        <Text style={styles.date}>{date === 'Date unavailable' ? date : `Created ${date}`}</Text>
+                                                    </View>
+                                                    <View style={[styles.amountColumn, !wide && styles.amountColumnNarrow]}>
+                                                        {!wide && <Text style={styles.amountLabel}>Total</Text>}
+                                                        <Text accessibilityLabel={`Total: ${totalLabel}`} style={[styles.amount, wide && styles.amountWide]}>{totalLabel}</Text>
+                                                    </View>
+                                                    <View style={[styles.amountColumn, !wide && styles.amountColumnNarrow]}>
+                                                        {!wide && <Text style={styles.amountLabel}>Budget</Text>}
+                                                        <Text accessibilityLabel={`Budget: ${budgetLabel}`} style={[styles.amount, wide && styles.amountWide]}>{budgetLabel}</Text>
+                                                    </View>
+                                                    <TouchableOpacity accessibilityRole="button"
+                                                        accessibilityLabel={opening ? `Opening ${build.name}, ${date}` : `Open in My Build: ${build.name}, ${date}`}
+                                                        accessibilityState={{ busy: opening }} disabled={searchPending || openingId !== null}
+                                                        style={[styles.openColumn, styles.primaryButton, (searchPending || (openingId !== null && !opening)) && styles.disabled]}
+                                                        onPress={() => {
+                                                            if (hasUnsavedChanges) setRequestedBuild({ id: build.build_id, name: build.name });
+                                                            else void openBuild(build.build_id);
+                                                        }}>
+                                                        <Text style={styles.primaryText}>{opening ? 'Opening…' : 'Open in My Build'}</Text>
+                                                    </TouchableOpacity>
+                                                </View>
+                                                {error && <View style={styles.rowError}>
+                                                    <RequestError error={error} resource="this saved build" warnAboutDraft={hasUnsavedChanges}
+                                                        retry={{ label: 'Retry opening build', onPress: () => { void openBuild(build.build_id); } }}
+                                                        recover={refreshBuilds} />
+                                                </View>}
+                                            </View>
+                                        );
+                                    })}
+                                </View>
+                            </ScrollView>
+                        </>}
+                    </>}
+                </View>
+
+                {!builds.isError && totalPages > 1 && (
+                    <View style={styles.pagination}>
+                        <TouchableOpacity accessibilityRole="button" disabled={previousDisabled}
+                            style={[styles.secondaryButton, previousDisabled && styles.disabled]}
+                            onPress={() => setPage(current => Math.max(0, current - 1))}>
+                            <Text style={styles.secondaryText}>Previous</Text>
                         </TouchableOpacity>
-                    </View>)}
-                    {pageData?.content.length === 0 && <Text style={styles.status}>{search ? 'No builds match that search.' : 'No saved builds yet. Finalize one from My Build.'}</Text>}
-                </ScrollView>}
-        <View style={styles.pagination}>
-            <TouchableOpacity accessibilityRole="button" disabled={page === 0 || builds.isFetching} style={[styles.pageButton, (page === 0 || builds.isFetching) && styles.disabled]}
-                onPress={() => setPage((current) => Math.max(0, current - 1))}><Text style={styles.pageText}>Previous</Text></TouchableOpacity>
-            <Text style={styles.pageText}>Page {pageData?.totalPages ? page + 1 : 0} of {pageData?.totalPages ?? 0}</Text>
-            <TouchableOpacity accessibilityRole="button" disabled={!pageData || page + 1 >= pageData.totalPages || builds.isFetching}
-                style={[styles.pageButton, (!pageData || page + 1 >= pageData.totalPages || builds.isFetching) && styles.disabled]}
-                onPress={() => setPage((current) => current + 1)}><Text style={styles.pageText}>Next</Text></TouchableOpacity>
+                        <Text style={styles.date}>Page {page + 1} of {totalPages}</Text>
+                        <TouchableOpacity accessibilityRole="button" disabled={nextDisabled}
+                            style={[styles.secondaryButton, nextDisabled && styles.disabled]}
+                            onPress={() => setPage(current => current + 1)}>
+                            <Text style={styles.secondaryText}>Next</Text>
+                        </TouchableOpacity>
+                    </View>
+                )}
+            </View>
+            <BenchDialog visible={requestedBuild !== null} label="Unsaved changes" onDismiss={() => setRequestedBuild(null)}>
+                    <View style={styles.dialog}>
+                        <Text accessibilityRole="header" style={styles.dialogTitle}>Unsaved changes</Text>
+                        <Text style={styles.detail}>Opening {requestedBuild?.name} will replace the unsaved changes in My Build.</Text>
+                        <TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={() => {
+                            setRequestedBuild(null);
+                            router.push('/my-build' as Href);
+                        }}>
+                            <Text style={styles.primaryText}>Go to My Build to save</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={() => {
+                            const id = requestedBuild?.id;
+                            setRequestedBuild(null);
+                            if (id) void openBuild(id);
+                        }}>
+                            <Text style={styles.discardText}>Discard changes and open</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={() => setRequestedBuild(null)}>
+                            <Text style={styles.secondaryText}>Cancel</Text>
+                        </TouchableOpacity>
+                    </View>
+            </BenchDialog>
         </View>
-    </View>;
+    );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, minHeight: 0, width: '100%', backgroundColor: '#f5f5f5', padding: 16, gap: 12 },
-    title: { fontSize: 24, fontWeight: 'bold', color: '#171717' },
-    search: { borderWidth: 1, borderColor: '#c7c7c7', borderRadius: 8, backgroundColor: '#fff', color: '#171717', paddingHorizontal: 12, paddingVertical: 10 },
+    container: { flex: 1, minHeight: 0, backgroundColor: bench.canvas },
+    frame: { flex: 1, minHeight: 0, width: '100%', maxWidth: bench.contentWidth, alignSelf: 'center', paddingHorizontal: 14, paddingTop: 16, paddingBottom: 12, gap: 10 },
+    frameWide: { paddingHorizontal: 28, paddingTop: 28, gap: 14 },
+    heading: { gap: 4 },
+    title: { color: bench.ink, fontSize: 29, lineHeight: 34, letterSpacing: -0.7, fontWeight: '800' },
+    detail: { color: bench.muted, fontSize: 14, lineHeight: 20 },
+    searchBar: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+    search: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: 1, borderColor: bench.line, borderRadius: 6, backgroundColor: bench.surface, color: bench.ink, paddingHorizontal: 12, fontSize: 16 },
+    listRegion: { flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: bench.surface, borderWidth: 1, borderColor: bench.line, borderRadius: 8 },
+    results: { color: bench.ink, fontSize: 14, fontWeight: '700', paddingHorizontal: 12, paddingVertical: 12 },
+    columns: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, minHeight: 36, backgroundColor: bench.panel, borderTopWidth: 1, borderColor: bench.line },
+    columnLabel: { color: bench.muted, fontSize: 12, fontWeight: '700' },
     list: { flex: 1, minHeight: 0 },
-    listContent: { gap: 12, paddingBottom: 16 },
-    card: { backgroundColor: '#fff', padding: 16, borderRadius: 8, gap: 8, elevation: 2 },
-    buildName: { fontSize: 18, fontWeight: 'bold', color: '#171717' },
-    detail: { fontSize: 15, color: '#414141' },
-    notImplemented: { color: '#666', fontStyle: 'italic' },
-    centered: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, padding: 24 },
-    status: { color: '#555', textAlign: 'center', padding: 20 },
-    error: { color: '#b42318', textAlign: 'center' },
-    button: { backgroundColor: '#1976d2', padding: 12, borderRadius: 6, alignItems: 'center', marginTop: 4 },
-    buttonText: { color: '#fff', fontWeight: 'bold' },
-    pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingBottom: 84 },
-    pageButton: { backgroundColor: '#e5e7eb', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 8 },
-    pageText: { color: '#253044' },
+    divider: { borderTopWidth: 1, borderColor: bench.line },
+    row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8 },
+    rowNarrow: { flexWrap: 'wrap', columnGap: 10, rowGap: 6 },
+    buildColumn: { flex: 1, minWidth: 0 },
+    buildColumnNarrow: { flexBasis: '100%', gap: 2 },
+    buildName: { color: bench.ink, fontSize: 15, lineHeight: 20, fontWeight: '800' },
+    date: { color: bench.muted, fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
+    amountColumn: { width: 110 },
+    amountColumnNarrow: { flex: 1, minWidth: 56, width: 'auto' },
+    amountLabel: { color: bench.muted, fontSize: 12, lineHeight: 16 },
+    amount: { color: bench.ink, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    amountWide: { textAlign: 'right' },
+    openColumn: { width: 140 },
+    primaryButton: { backgroundColor: bench.cobalt, justifyContent: 'center', alignItems: 'center', minHeight: 44, borderRadius: 6, paddingHorizontal: 6 },
+    primaryText: { color: bench.surface, fontSize: 13, fontWeight: '700' },
+    secondaryButton: { minHeight: 44, justifyContent: 'center', alignItems: 'center', backgroundColor: bench.surface, borderColor: bench.line, borderWidth: 1, borderRadius: 6, paddingHorizontal: 12 },
+    secondaryText: { color: bench.cobalt, fontSize: 13, fontWeight: '700' },
     disabled: { opacity: 0.45 },
+    errorRow: { backgroundColor: bench.dangerTint },
+    rowError: { paddingHorizontal: 12, paddingBottom: 8 },
+    message: { justifyContent: 'center', alignItems: 'center', padding: 20, gap: 10 },
+    emptyTitle: { color: bench.ink, fontWeight: '700', fontSize: 15 },
+    emptyLink: { color: bench.cobalt, fontWeight: '700', textDecorationLine: 'underline', padding: 8 },
+    pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    dialog: { width: '100%', maxWidth: 420, alignSelf: 'center', padding: 16, gap: 10, backgroundColor: bench.surface, borderRadius: 8 },
+    dialogTitle: { fontSize: 20, fontWeight: '800', color: bench.ink },
+    discardText: { color: bench.danger, fontWeight: '700', fontSize: 13 },
 });

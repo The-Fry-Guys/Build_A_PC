@@ -8,6 +8,10 @@ import java.util.UUID
 /** Reads the selected catalog parts and the specific hardware data needed by compatibility rules. */
 @Repository
 class CompatibilitySnapshotRepository(private val jdbc: JdbcTemplate) {
+    /** Fetches the compatibility fields for one catalog entry without creating a saved build. */
+    fun findForPart(partId: UUID): CompatibilityPartSnapshot? =
+        findForSelections(listOf(BuildPartWriteRequest(partId, 1))).singleOrNull()
+
     /** Fetches all data for one saved build in one query, preserving selected quantities. */
     fun findForBuild(buildId: UUID): List<CompatibilityPartSnapshot> = jdbc.query(
         BUILD_PARTS_QUERY,
