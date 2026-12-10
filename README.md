@@ -14,6 +14,26 @@ cp client/.env.example client/.env
 sed -e "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" -e "s|^APP_JWT_SECRET_BASE64=.*|APP_JWT_SECRET_BASE64=$(openssl rand -base64 32)|" .env > .env.tmp && mv .env.tmp .env
 ```
 
+For local tests or commands that need the root `.env`, export its values in the
+same terminal from the repository root:
+
+**Linux/macOS (Bash):**
+
+```bash
+set -a
+source .env
+set +a
+```
+
+**Windows (PowerShell, for the simple `KEY=value` entries in `.env`):**
+
+```powershell
+Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
+  $name, $value = $_ -split '=', 2
+  Set-Item -Path "Env:$($name.Trim())" -Value $value.Trim()
+}
+```
+
 ### Local API and database
 
 ```bash
