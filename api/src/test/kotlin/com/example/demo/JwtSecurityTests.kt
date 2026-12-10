@@ -26,7 +26,7 @@ import java.util.Optional
 import java.util.UUID
 
 /** Exercises real JWT authentication through the HTTP security filter. */
-@MockitoBean(types = [JdbcTemplate::class])
+@MockitoBean(types = [JdbcTemplate::class, CompatibilitySnapshotRepository::class])
 @WebMvcTest(
     controllers = [
         MeController::class,

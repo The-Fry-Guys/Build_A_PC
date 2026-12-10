@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { addCatalogPart, expect, test } from './fixtures';
 
 const api = 'http://127.0.0.1:8080/api/v1';
 
@@ -12,8 +12,7 @@ test('a signed-in user can save and reopen a build with a budget', async ({ page
 
   await page.goto('/parts');
   await expect(page.getByText('Demo CPU', { exact: true })).toBeVisible({ timeout: 60_000 });
-  const cpu = page.getByText('Demo CPU', { exact: true }).locator('..');
-  await cpu.getByRole('button', { name: 'Add to Build' }).click();
+  await addCatalogPart(page, 'Demo CPU');
   await page.getByRole('link', { name: 'My Build', exact: true }).click();
   await expect(page.getByText('Demo CPU', { exact: true }).filter({ visible: true })).toBeVisible();
   await page.getByRole('button', { name: 'Set Budget' }).click();

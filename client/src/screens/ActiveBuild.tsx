@@ -5,12 +5,13 @@ import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWin
 
 import { useBuild } from '@/hooks/useBuild';
 import { useSession } from '@/auth/session-provider';
-import { createSavedBuild, getSavedBuild, updateSavedBuild } from '@/lib/api';
+import { ApiError, createSavedBuild, getSavedBuild, updateSavedBuild } from '@/lib/api';
 import BuildCompatibilityPanel, { issueLabel } from '@/components/build-compatibility';
 import { useBuildCompatibility } from '@/hooks/use-build-compatibility';
 import { supportsMultiple } from '@/hooks/build-context';
 import type { Part } from '@/types/build';
 import { bench, categoryName } from '@/constants/parts-bench';
+import RequestError from '@/components/request-error';
 import BenchDialog from '@/components/bench-dialog';
 
 /** Shows the active PC build, its budget status, and saved-build actions. */
@@ -18,7 +19,7 @@ export default function ActiveBuild() {
     const router = useRouter();
     const queryClient = useQueryClient();
     const { user } = useSession();
-    const { buildId, budget, selectedParts, buildName, setBudget, loadBuild, removePart, setQuantity, getTotalPrice } = useBuild();
+    const { buildId, budget, selectedParts, buildName, setBudget, loadBuild, removePart, setQuantity, getTotalPrice, hasUnsavedChanges } = useBuild();
     const compatibility = useBuildCompatibility();
     const issues = compatibility.data?.checks.filter(check => check.outcome !== 'COMPATIBLE') ?? [];
     const wide = useWindowDimensions().width >= bench.wideAt;
@@ -41,13 +42,13 @@ export default function ActiveBuild() {
         enabled: user !== null && buildId !== null,
     });
     const saveBuild = useMutation({
-        mutationFn: (name: string) => {
+        mutationFn: ({ name, asNew }: { name: string; asNew: boolean }) => {
             const input = {
                 name,
                 budget,
                 parts: selectedParts.map((part) => ({ partId: part.part_id, quantity: part.quantity ?? 1 })),
             };
-            return buildId
+            return buildId && !asNew
                 ? updateSavedBuild(buildId, input, savedBuild.data)
                 : createSavedBuild(input);
         },
@@ -59,7 +60,6 @@ export default function ActiveBuild() {
             void queryClient.invalidateQueries({ queryKey: ['saved-build', user?.id, saved.id] });
             router.push('/builds' as Href);
         },
-        onError: (error) => setSaveError(error instanceof Error ? error.message : 'Could not save this build.'),
     });
 
     /** Validates and stores a budget before it is persisted with the next build save. */
@@ -74,14 +74,19 @@ export default function ActiveBuild() {
         setBudgetOpen(false);
     };
 
+    const saveStatus = saveBuild.error instanceof ApiError ? saveBuild.error.status : undefined;
+    const missingSavedBuild = saveStatus === 404 && buildId !== null && !saveBuild.variables?.asNew;
+    const showSubmit = saveStatus !== 401 && saveStatus !== 403 && saveStatus !== 404;
+
     /** Saves the build under its chosen name and opens the saved-build directory. */
-    const submitBuild = () => {
+    const submitBuild = (asNew = false) => {
         const name = nameText.trim();
         if (!name || name.length > 255) {
             setSaveError('Enter a build name with 1 to 255 characters.');
             return;
         }
-        saveBuild.mutate(name);
+        setSaveError('');
+        saveBuild.mutate({ name, asNew });
     };
 
     /** Renders one selected part with quantities and links to the checks that reference it. */
@@ -148,6 +153,7 @@ export default function ActiveBuild() {
                 <View style={[styles.summaryActions, !wide && styles.summaryActionsNarrow]}>
                     {selectedParts.length > 0 && <TouchableOpacity accessibilityRole="button" style={[styles.primaryButton, styles.saveButton]} onPress={() => {
                         setNameText(buildName);
+                        saveBuild.reset();
                         setSaveError('');
                         setFinalizeOpen(true);
                     }}>
@@ -201,12 +207,19 @@ export default function ActiveBuild() {
                 <View style={styles.modalCard}>
                     <Text style={styles.modalTitle}>{buildId ? 'Save your changes' : 'Name your build'}</Text>
                     <Text style={styles.label}>Build name</Text>
-                    <TextInput accessibilityLabel="Build name" value={nameText} onChangeText={setNameText} maxLength={255} style={styles.input} />
-                    {saveError ? <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text> : null}
+                    <TextInput accessibilityLabel="Build name" value={nameText} onChangeText={value => { setNameText(value); setSaveError(''); }} maxLength={255} style={styles.input} />
+                    {saveError && <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text>}
+                    {saveBuild.error && <RequestError error={saveBuild.error} resource="this build"
+                            missingMessage={missingSavedBuild ? 'This saved build is no longer available. You can save your changes as a new build.' : undefined}
+                            warnAboutDraft={hasUnsavedChanges || nameText.trim() !== buildName}
+                            recover={missingSavedBuild
+                                ? { label: 'Save as new build', onPress: () => submitBuild(true) }
+                                : { label: 'Return to build', onPress: () => setFinalizeOpen(false) }} />}
                     <View style={styles.actions}>
-                        <TouchableOpacity accessibilityRole="button" disabled={saveBuild.isPending} style={styles.primaryButton} onPress={submitBuild}>
-                            <Text style={styles.buttonText}>{saveBuild.isPending ? 'Saving…' : 'Submit'}</Text>
-                        </TouchableOpacity>
+                        {(showSubmit || saveBuild.isPending) && <TouchableOpacity accessibilityRole="button"
+                            disabled={saveBuild.isPending} style={styles.primaryButton} onPress={() => submitBuild(saveBuild.variables?.asNew)}>
+                            <Text style={styles.buttonText}>{saveBuild.isPending ? 'Saving…' : saveBuild.error ? 'Retry save' : 'Submit'}</Text>
+                        </TouchableOpacity>}
                         <TouchableOpacity accessibilityRole="button" disabled={saveBuild.isPending} style={styles.secondaryButton} onPress={() => setFinalizeOpen(false)}>
                             <Text style={styles.secondaryButtonText}>Cancel</Text>
                         </TouchableOpacity>

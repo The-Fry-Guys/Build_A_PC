@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { getCatalogPart, getCatalogParts, getCatalogPriceRange, type CatalogPart } from '@/lib/api';
+import { ApiError, getCatalogPart, getCatalogParts, getCatalogPriceRange, type CatalogPart } from '@/lib/api';
 import { useBuild } from '@/hooks/useBuild';
 import { useSession } from '@/auth/session-provider';
 import type { Part } from '@/types/build';
 import BuildCompatibilityPanel from '@/components/build-compatibility';
+import RequestError from '@/components/request-error';
 import BenchDialog from '@/components/bench-dialog';
 import { bench, categoryName } from '@/constants/parts-bench';
 import { Link, type Href } from 'expo-router';
@@ -133,7 +134,7 @@ export default function PartsCatalog() {
     const activeSpecFields = selectedCategory ? SPEC_FILTER_FIELDS[selectedCategory] : undefined;
     const [addedPartId, setAddedPartId] = useState<string | null>(null);
     const initialPrefetchKey = useRef<string | null>(null);
-    const { addPart, selectedParts, getTotalPrice } = useBuild();
+    const { addPart, removePart, selectedParts, getTotalPrice, hasUnsavedChanges } = useBuild();
     const { user } = useSession();
     const priceBounds = useQuery({
         queryKey: ['catalog-price-range'],
@@ -217,7 +218,6 @@ export default function PartsCatalog() {
     const renderPartRow = ({ item }: { item: CatalogPart }) => (
         <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel={`View ${item.name} details`}
             activeOpacity={0.72}
             style={[styles.partRow, !wide && styles.partRowNarrow]}
             onPress={() => setSelectedPart(item)}
@@ -250,6 +250,16 @@ export default function PartsCatalog() {
         handleCategoryChange('All');
     };
 
+    const refreshCatalog = { label: 'Refresh catalog', onPress: () => { void catalog.refetch(); } };
+    const partUnavailable = partDetails.error instanceof ApiError && partDetails.error.status === 404;
+    const refreshPartCatalog = {
+        label: 'Refresh catalog',
+        onPress: () => {
+            setSelectedPart(null);
+            void catalog.refetch();
+        },
+    };
+
     const filterControls = (
         <View style={styles.filterControls}>
             {priceBounds.data && priceBounds.data.min_price !== null && priceBounds.data.max_price !== null ? (
@@ -259,9 +269,8 @@ export default function PartsCatalog() {
                     selectedMax={priceRange?.max ?? null} onApply={applyPriceRange}
                 />
             ) : priceBounds.isError ? (
-                <TouchableOpacity accessibilityRole="button" onPress={() => { void priceBounds.refetch(); }}>
-                    <Text style={styles.link}>Retry loading price range</Text>
-                </TouchableOpacity>
+                <RequestError error={priceBounds.error} resource="the catalog price range" warnAboutDraft={hasUnsavedChanges}
+                    retry={{ label: 'Retry loading price range', onPress: () => { void priceBounds.refetch(); } }} />
             ) : priceBounds.isLoading ? (
                 <ActivityIndicator accessibilityLabel="Loading price range" color={bench.cobalt} />
             ) : (
@@ -349,6 +358,8 @@ export default function PartsCatalog() {
                             <Text style={[styles.columnLabel, styles.price]}>Price</Text>
                             <View style={styles.detailsColumn} />
                         </View>}
+                        {catalog.isRefetchError && parts.length > 0 && <RequestError error={catalog.error}
+                            resource="the parts catalog" warnAboutDraft={hasUnsavedChanges} retry={refreshCatalog} recover={refreshCatalog} />}
                         <FlatList
                             style={styles.partsList} data={parts} keyExtractor={item => item.part_id} renderItem={renderPartRow}
                             contentContainerStyle={styles.list} onEndReached={loadNextPage} onEndReachedThreshold={0.5}
@@ -358,16 +369,16 @@ export default function PartsCatalog() {
                             ListFooterComponent={catalog.isFetchingNextPage ? (
                                 <View style={styles.message}><ActivityIndicator color={bench.cobalt} /><Text style={styles.muted}>Loading more parts...</Text></View>
                             ) : catalog.isFetchNextPageError ? (
-                                <TouchableOpacity accessibilityRole="button" style={styles.message} onPress={loadNextPage}><Text style={styles.link}>Retry loading more parts</Text></TouchableOpacity>
+                                <View style={styles.message}><RequestError error={catalog.error} resource="more catalog parts"
+                                    warnAboutDraft={hasUnsavedChanges} retry={{ label: 'Retry loading more parts', onPress: loadNextPage }}
+                                    recover={refreshCatalog} /></View>
                             ) : undefined}
                             ListEmptyComponent={(
                                 <View style={styles.message}>
                                     {catalog.isLoading ? <>
                                         <ActivityIndicator color={bench.cobalt} /><Text style={styles.muted}>Loading catalog...</Text>
-                                    </> : catalog.isError ? <>
-                                        <Text style={styles.error}>Could not load parts catalog. Check your connection and try again.</Text>
-                                        <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={() => { void catalog.refetch(); }}><Text style={styles.link}>Retry</Text></TouchableOpacity>
-                                    </> : <Text style={styles.muted}>{hasFilters ? 'No parts match those filters.' : 'No parts are available in the catalog yet.'}</Text>}
+                                    </> : catalog.isError ? <RequestError error={catalog.error} resource="the parts catalog"
+                                        warnAboutDraft={hasUnsavedChanges} retry={refreshCatalog} recover={refreshCatalog} /> : <Text style={styles.muted}>{hasFilters ? 'No parts match those filters.' : 'No parts are available in the catalog yet.'}</Text>}
                                 </View>
                             )}
                         />
@@ -402,8 +413,10 @@ export default function PartsCatalog() {
                                 <ActivityIndicator accessibilityLabel="Loading compatibility specifications" color={bench.cobalt} />
                                 <Text style={styles.muted}>Loading rule inputs…</Text>
                             </View> : partDetails.isError ? <View style={styles.specificationMessage}>
-                                <Text style={styles.error}>Could not load compatibility specifications.</Text>
-                                <TouchableOpacity accessibilityRole="button" onPress={() => { void partDetails.refetch(); }}><Text style={styles.link}>Retry</Text></TouchableOpacity>
+                                <RequestError error={partDetails.error} resource="this part's specifications"
+                                    missingMessage="This part is no longer available in the catalog." warnAboutDraft={hasUnsavedChanges}
+                                    retry={{ label: 'Retry specifications', onPress: () => { void partDetails.refetch(); } }}
+                                    recover={refreshPartCatalog} />
                             </View> : compatibilitySpecifications.length ? <View style={styles.specificationList}>
                                 {compatibilitySpecifications.map(specification => <View key={specification.label} style={styles.detailRow}>
                                     <Text style={styles.detailLabel}>{specification.label}</Text>
@@ -413,7 +426,14 @@ export default function PartsCatalog() {
                             {partDetails.data?.specification_verified === false && <Text style={styles.unverifiedHint}>These catalog values have not been verified yet.</Text>}
                         </View>
                     </ScrollView>
-                    {user ? <TouchableOpacity accessibilityRole="button" style={[styles.dialogAction, addedPartId === selectedPart.part_id && styles.addedButton]} onPress={() => addToBuild(selectedPart)}>
+                    {partUnavailable ? selectedParts.some(part => part.part_id === selectedPart.part_id) && (
+                        <TouchableOpacity accessibilityRole="button" style={styles.dialogAction} onPress={() => {
+                            removePart(selectedPart.part_id);
+                            setSelectedPart(null);
+                        }}>
+                            <Text style={styles.dialogActionText}>Remove from build</Text>
+                        </TouchableOpacity>
+                    ) : user ? <TouchableOpacity accessibilityRole="button" style={[styles.dialogAction, addedPartId === selectedPart.part_id && styles.addedButton]} onPress={() => addToBuild(selectedPart)}>
                         <Text style={[styles.dialogActionText, addedPartId === selectedPart.part_id && styles.addedText]}>{addedPartId === selectedPart.part_id ? 'Added to Build' : 'Add to Build'}</Text>
                     </TouchableOpacity> : <Text style={styles.signInHint}>Sign in to add this part to your build.</Text>}
                 </View>}
@@ -496,5 +516,4 @@ const styles = StyleSheet.create({
     signInHint: { color: bench.muted, fontSize: 14, lineHeight: 20 },
     unverifiedHint: { color: bench.warning, fontSize: 13, lineHeight: 18 },
     message: { alignItems: 'center', padding: 24, gap: 12 },
-    error: { color: bench.danger, textAlign: 'center' },
 });

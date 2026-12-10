@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 
 import { bench } from '@/constants/parts-bench';
+import RequestError from '@/components/request-error';
 import BenchDialog from '@/components/bench-dialog';
 import { useBuild } from '@/hooks/useBuild';
 import { useSession } from '@/auth/session-provider';
@@ -28,7 +29,7 @@ export default function SavedBuilds() {
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(0);
     const [openingId, setOpeningId] = useState<string | null>(null);
-    const [openError, setOpenError] = useState<{ id: string; message: string } | null>(null);
+    const [openError, setOpenError] = useState<{ id: string; error: Error } | null>(null);
     const [requestedBuild, setRequestedBuild] = useState<{ id: string; name: string } | null>(null);
     const trimmedInput = searchInput.trim();
     const searchPending = trimmedInput !== search;
@@ -71,12 +72,21 @@ export default function SavedBuilds() {
             })));
             router.push('/my-build' as Href);
         } catch (error) {
-            setOpenError({ id, message: error instanceof Error ? error.message : 'Could not open this build.' });
+            setOpenError({ id, error: error instanceof Error ? error : new Error('Could not open this build.') });
         } finally {
             setOpeningId(null);
         }
     };
 
+    const refreshBuilds = { label: 'Refresh saved builds', onPress: () => {
+        setOpenError(null);
+        if (page > 0) {
+            void queryClient.invalidateQueries({ queryKey: ['saved-builds', user?.id], refetchType: 'none' });
+            setPage(0);
+        } else {
+            void builds.refetch();
+        }
+    } };
     const pageData = builds.data;
     const total = pageData?.totalElements ?? 0;
     const totalPages = pageData?.totalPages ?? 0;
@@ -107,10 +117,8 @@ export default function SavedBuilds() {
                         </View>
                     ) : builds.isError ? (
                         <View style={styles.message}>
-                            <Text accessibilityRole="alert" style={styles.error}>{builds.error.message}</Text>
-                            <TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={() => { void builds.refetch(); }}>
-                                <Text style={styles.secondaryText}>Retry</Text>
-                            </TouchableOpacity>
+                            <RequestError error={builds.error} resource="your saved builds" warnAboutDraft={hasUnsavedChanges}
+                                retry={refreshBuilds} recover={refreshBuilds} />
                         </View>
                     ) : <>
                         <Text accessibilityLiveRegion="polite" style={styles.results}>
@@ -134,7 +142,7 @@ export default function SavedBuilds() {
                                 <View accessibilityRole="list">
                                     {pageData?.content.map(build => {
                                         const opening = openingId === build.build_id;
-                                        const error = openError?.id === build.build_id ? openError.message : null;
+                                        const error = openError?.id === build.build_id ? openError.error : null;
                                         const date = formatCreationDate(build.created_at);
                                         const budgetLabel = build.budget === null ? 'Not set' : `$${build.budget.toFixed(2)}`;
                                         const totalLabel = build.total_price === null ? 'Unavailable' : `$${build.total_price.toFixed(2)}`;
@@ -164,7 +172,11 @@ export default function SavedBuilds() {
                                                         <Text style={styles.primaryText}>{opening ? 'Opening…' : 'Open in My Build'}</Text>
                                                     </TouchableOpacity>
                                                 </View>
-                                                {error && <Text accessibilityRole="alert" style={styles.rowError}>Could not open this build. {error} Try again.</Text>}
+                                                {error && <View style={styles.rowError}>
+                                                    <RequestError error={error} resource="this saved build" warnAboutDraft={hasUnsavedChanges}
+                                                        retry={{ label: 'Retry opening build', onPress: () => { void openBuild(build.build_id); } }}
+                                                        recover={refreshBuilds} />
+                                                </View>}
                                             </View>
                                         );
                                     })}
@@ -249,8 +261,7 @@ const styles = StyleSheet.create({
     secondaryText: { color: bench.cobalt, fontSize: 13, fontWeight: '700' },
     disabled: { opacity: 0.45 },
     errorRow: { backgroundColor: bench.dangerTint },
-    rowError: { color: bench.danger, fontSize: 13, paddingHorizontal: 12, paddingBottom: 8 },
-    error: { color: bench.danger, fontSize: 14, textAlign: 'center' },
+    rowError: { paddingHorizontal: 12, paddingBottom: 8 },
     message: { justifyContent: 'center', alignItems: 'center', padding: 20, gap: 10 },
     emptyTitle: { color: bench.ink, fontWeight: '700', fontSize: 15 },
     emptyLink: { color: bench.cobalt, fontWeight: '700', textDecorationLine: 'underline', padding: 8 },

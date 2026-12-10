@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Link, type Href } from 'expo-router';
+import { Link, useRouter, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useBuildCompatibility } from '@/hooks/use-build-compatibility';
 import { useBuild } from '@/hooks/useBuild';
 import { bench } from '@/constants/parts-bench';
 import type { CompatibilityCheck } from '@/lib/api';
+import RequestError from './request-error';
 
 /** Gives the build rows and their matching checks the same visible reference. */
 export function issueLabel(check: CompatibilityCheck, index: number): string {
@@ -19,7 +20,8 @@ export default function BuildCompatibilityPanel({ compact = false, onIssueLayout
   onIssueLayout?: (code: string, top: number) => void;
 }) {
   const result = useBuildCompatibility();
-  const { selectedParts } = useBuild();
+  const router = useRouter();
+  const { selectedParts, hasUnsavedChanges } = useBuild();
   const [details, setDetails] = useState(false);
   const name = (id: string) => selectedParts.find(part => part.part_id === id)?.name ?? id;
   const data = result.data;
@@ -31,11 +33,14 @@ export default function BuildCompatibilityPanel({ compact = false, onIssueLayout
   const tone = data?.status === 'RED' || result.isError ? 'danger' : data?.status === 'YELLOW' ? 'warning' : data?.status === 'GREEN' ? 'success' : null;
   return <View style={[styles.panel, compact && styles.compact, tone && { backgroundColor: bench[`${tone}Tint`] }]}>
     <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[styles.heading, tone && { color: bench[tone] }]}>{heading}</Text>
-    {result.isError && !result.checking && <View>
-      <Text style={styles.error}>{result.error.message}</Text>
-      <Pressable accessibilityRole="button" onPress={() => { void result.refetch(); }} style={styles.button}><Text style={styles.buttonText}>Retry compatibility</Text></Pressable>
-    </View>}
-    {compact ? <Link href={'/my-build' as Href} style={styles.link}>View compatibility details in My Build</Link> : <>
+    {result.isError && !result.checking && <RequestError error={result.error} resource="compatibility checks"
+      missingMessage="Compatibility could not be checked. Review your selected parts for unavailable items."
+      warnAboutDraft={hasUnsavedChanges}
+      retry={{ label: 'Retry compatibility', onPress: () => { void result.refetch(); } }}
+      recover={compact
+        ? { label: 'Review selected parts', onPress: () => router.push('/my-build') }
+        : { label: 'Browse parts', onPress: () => router.push('/parts') }} />}
+    {compact ? !result.isError && <Link href={'/my-build' as Href} style={styles.link}>View compatibility details in My Build</Link> : <>
       {data?.checks.filter(check => check.outcome !== 'COMPATIBLE').map((check, index) => <View key={check.code} style={styles.check}
         onLayout={event => onIssueLayout?.(check.code, event.nativeEvent.layout.y)}>
         <Text style={styles.label}>{issueLabel(check, index)}{check.outcome === 'UNKNOWN' ? ' · Missing information' : ''}</Text>
@@ -68,7 +73,6 @@ const styles = StyleSheet.create({
   text: { color: bench.muted, fontSize: 14, lineHeight: 20 },
   label: { color: bench.ink, fontWeight: '800' },
   check: { borderTopWidth: 1, borderColor: bench.line, paddingTop: 8, gap: 4 },
-  error: { color: bench.danger },
   button: { alignSelf: 'flex-start', backgroundColor: bench.surface, padding: 10, borderRadius: 6, borderWidth: 1, borderColor: bench.line },
   buttonText: { color: bench.cobalt, fontWeight: '700' },
   link: { color: bench.cobalt, textDecorationLine: 'underline', fontSize: 13 },
