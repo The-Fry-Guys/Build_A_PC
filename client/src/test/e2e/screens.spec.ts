@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, openPartDetails, test } from './fixtures';
 
 const api = '**/api/v1/**';
 const member = {
@@ -31,6 +31,7 @@ async function mockScreenApi(page: Page, user = member) {
     ]) });
     if (path.endsWith('/reviews')) return route.fulfill({ json: pageOf([]) });
     if (path.endsWith('/admin/users')) return route.fulfill({ json: pageOf([member]) });
+    if (path.endsWith('/parts/screen-cpu')) return route.fulfill({ json: { ...part, compatibility_specifications: [] } });
     if (path.endsWith('/parts')) return route.fulfill({ json: pageOf([part]) });
     if (path.endsWith('/builds')) return route.fulfill({ json: pageOf([
       { build_id: 'screen-build', user_id: user.id, name: 'Screen Test Build', budget: 800, total_price: 699.99, created_at: '2026-01-01T00:00:00Z' },
@@ -66,8 +67,9 @@ test('signed-in account, build, community, review, and admin screens render', as
   await page.addInitScript(() => sessionStorage.setItem('buildapc.appJwt', 'screen-test-token'));
 
   await page.goto('/parts');
-  await expect(page.getByText('Screen Test CPU', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add to Build', exact: true })).toBeVisible();
+  const details = await openPartDetails(page, 'Screen Test CPU');
+  await expect(details.getByRole('button', { name: 'Add to Build', exact: true })).toBeVisible();
+  await details.getByRole('button', { name: 'Close part details', exact: true }).click();
 
   await page.goto('/my-build');
   await expect(page.getByText('No parts selected yet. Go to the catalog to add parts.')).toBeVisible();
@@ -92,11 +94,11 @@ test('signed-in account, build, community, review, and admin screens render', as
   await expect(page.getByPlaceholder('Enter display name')).toHaveValue('Screen Test User');
 
   await page.goto('/community');
-  await expect(page.getByText('Community Builds', { exact: false })).toBeVisible();
-  await expect(page.getByText('Screen Test Build', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Community Builds', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Screen Test Build', exact: true })).toBeVisible();
 
   await page.goto('/community/screen-build?buildName=Screen%20Test%20Build&author=Builder');
-  await expect(page.getByText('Screen Test Build', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Screen Test Build', exact: true })).toBeVisible();
   await expect(page.getByText('No reviews yet. Be the first!', { exact: false })).toBeVisible();
   await expect(page.getByPlaceholder('Write your critique or suggestions...')).toBeVisible();
 

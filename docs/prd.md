@@ -72,6 +72,44 @@ errors may also include the invalid field and a message.
 
 ---
 
+## 7. Final planned versus shipped
+
+This report uses the latest issue snapshot available in the repo and merged work
+through `main` commit `55a9793`. Live GitHub issue states could not be refreshed.
+**Shipped** follows a recorded closed issue. The evidence column calls out any
+remaining acceptance gaps. **Partial** means work exists on a story last recorded
+as open. **Not started** means no implementation was found for the criterion.
+
+| PRD | Planned acceptance criterion | Status | Evidence or remaining gap |
+|---|---|---|---|
+| PRD-1 | Sign in with Google | Shipped · [#3](https://github.com/The-Fry-Guys/Build_A_PC/issues/3) | Web and Android sign-in code merged in [#61](https://github.com/The-Fry-Guys/Build_A_PC/pull/61). Production sign-in checks are pending in the [demo guide](demo.md#production-sign-in-checklist). |
+| PRD-2 | Select parts and assemble a PC | Shipped · [#4](https://github.com/The-Fry-Guys/Build_A_PC/issues/4) | Users can add catalog parts, manage their selections, and save a build. |
+| PRD-3 | See compatibility and identify the conflicting parts | Partial · [#5](https://github.com/The-Fry-Guys/Build_A_PC/issues/5) | Live checks and conflict explanations merged in [#69](https://github.com/The-Fry-Guys/Build_A_PC/pull/69). The browser test adds and clears an M.2 conflict. The issue was last recorded open, and the production Android walkthrough is pending. |
+| PRD-4 | List and reopen saved builds | Shipped · [#6](https://github.com/The-Fry-Guys/Build_A_PC/issues/6) | The Saved Builds screen searches and reopens saved drafts. |
+| PRD-5 | View account and build data on web and Android | Partial · [#7](https://github.com/The-Fry-Guys/Build_A_PC/issues/7) | Web and Android clients merged in [#70](https://github.com/The-Fry-Guys/Build_A_PC/pull/70). The issue was last recorded open. Reopening the same build across both production clients is pending. |
+| PRD-6 | Search stored users and catalog parts as an admin | Shipped · [#8](https://github.com/The-Fry-Guys/Build_A_PC/issues/8) | Admin Tools provides searchable user and catalog directories with server-side role checks. |
+| PRD-7 | Browse part information as a guest | Shipped · [#9](https://github.com/The-Fry-Guys/Build_A_PC/issues/9) | Guests can browse and search the catalog without signing in. |
+| PRD-8 | View and update the profile display name | Shipped · [#10](https://github.com/The-Fry-Guys/Build_A_PC/issues/10) | Profile edits save through the API and persist after reload. |
+| PRD-9 | Delete an account and its data | Shipped · [#11](https://github.com/The-Fry-Guys/Build_A_PC/issues/11) | Account deletion removes the user, identities, builds, and reviews. |
+| PRD-10 | See budget-based part suggestions and average prices | Shipped · [#25](https://github.com/The-Fry-Guys/Build_A_PC/issues/25) | Catalog price filters shipped. A budget-driven suggestions section and average prices are still missing. |
+| PRD-11 | Set a build budget and see the remaining amount | Shipped · [#26](https://github.com/The-Fry-Guys/Build_A_PC/issues/26) | A saved build stores its total budget and displays the remaining or over-budget amount. |
+| PRD-12 | Allocate category limits within the total budget | Not started | No category allocation or validation was found. [#26](https://github.com/The-Fry-Guys/Build_A_PC/issues/26) tracks the related total budget. No dedicated category issue was found. |
+| PRD-13 | Copy a link that lets another user view a build | Not started · [#27](https://github.com/The-Fry-Guys/Build_A_PC/issues/27) | The community list supports browsing and reviews. A share control and a linked view of the build's parts are still missing. |
+| PRD-14 | Sign in with GitHub | Shipped · [#40](https://github.com/The-Fry-Guys/Build_A_PC/issues/40) | GitHub sign-in uses the flow also tracked by PRD-19. |
+| PRD-15 | Search, edit, and delete users as an admin | Shipped · [#34](https://github.com/The-Fry-Guys/Build_A_PC/issues/34) | Admin directory supports user search, editing, and deletion with server-side checks. |
+| PRD-16 | Comment on and rate community builds from 1 to 10 | Shipped · [#35](https://github.com/The-Fry-Guys/Build_A_PC/issues/35) | Community build reviews and ratings merged in [#66](https://github.com/The-Fry-Guys/Build_A_PC/pull/66). |
+| PRD-17 | Filter catalog parts by category | Shipped · [#36](https://github.com/The-Fry-Guys/Build_A_PC/issues/36) | The catalog supports category filters. |
+| PRD-18 | Reach more than 70% test coverage | Shipped · [#32](https://github.com/The-Fry-Guys/Build_A_PC/issues/32) | Recorded API and client runs exceeded 70% line coverage. JaCoCo and Jest enforce a 70% floor over their configured scopes. |
+| PRD-19 | Sign in with GitHub | Shipped · [#40](https://github.com/The-Fry-Guys/Build_A_PC/issues/40) | GitHub sign-in code merged in [#41](https://github.com/The-Fry-Guys/Build_A_PC/pull/41). Production sign-in checks are pending in the [demo guide](demo.md#production-sign-in-checklist). |
+
+Issue links follow the current acceptance criteria. Some issue titles retain
+their original PRD numbers. The older GitHub Projects integration proposals
+[#13](https://github.com/The-Fry-Guys/Build_A_PC/issues/13) and
+[#14](https://github.com/The-Fry-Guys/Build_A_PC/issues/14) were last recorded
+open and are outside the current PRD.
+
+---
+
 ### Change log
 
 | Date | PR | What changed and why |

@@ -1,5 +1,6 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { Platform } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { SessionProvider } from '@/auth/session-provider';
@@ -23,7 +24,7 @@ export default function TabLayout() {
                   <Stack.Screen name="auth" />
                   <Stack.Screen
                       name="community/[buildId]"
-                      options={{ headerShown: true, title: 'Build Reviews' }}
+                      options={{ headerShown: Platform.OS !== 'web', title: 'Build Reviews' }}
                   />
               </Stack>
           </GitHubProvider>

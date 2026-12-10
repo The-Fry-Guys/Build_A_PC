@@ -2,10 +2,10 @@
 
 | Sprint | Captain                  | Deputy                   | Release tag |
 |---|--------------------------|--------------------------|---|
-| 1 | `Alexander Trujillo (@aTrujillo4321)` | `Fernando Velarde (@fernandovelarde559-maker)` | `v0.1.0` |
-| 2 | `Fernando Velarde (@fernandovelarde559-maker)` | `Alexander Trujillo (@aTrujillo4321)` | `v0.2.0` |
-| 3 | `Kyle Parker (@kyle-parker-1500)`  | `Austin Phipps (@auPhippsCSUMB)` | `v0.3.0` |
-| 4 | `Austin Phipps (@auPhippsCSUMB)` | `Kyle Parker (@kyle-parker-1500)`  | `v1.0.0` |
+| 1 | `Alexander Trujillo (@aTrujillo4321)` | `Fernando Velarde (@fernandovelarde559-maker)` | [sprint-1](https://github.com/The-Fry-Guys/Build_A_PC/releases/tag/sprint-1) |
+| 2 | `Fernando Velarde (@fernandovelarde559-maker)` | `Alexander Trujillo (@aTrujillo4321)` | [v1.0.0](https://github.com/The-Fry-Guys/Build_A_PC/releases/tag/v1.0.0) |
+| 3 | `Kyle Parker (@kyle-parker-1500)`  | `Austin Phipps (@auPhippsCSUMB)` | [v2.0.0](https://github.com/The-Fry-Guys/Build_A_PC/releases/tag/v2.0.0) |
+| 4 | `Austin Phipps (@auPhippsCSUMB)` | `Kyle Parker (@kyle-parker-1500)`  | [v3.0.0](https://github.com/The-Fry-Guys/Build_A_PC/releases/tag/v3.0.0) |
 
 ## Swaps
 

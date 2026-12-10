@@ -7,9 +7,8 @@ export interface BuildState {
   budget: number | null;
   selectedParts: Part[];
   buildName: string;
-  setBuildId: (id: string | null) => void;
+  hasUnsavedChanges: boolean;
   setBudget: (budget: number | null) => void;
-  setBuildName: (name: string) => void;
   loadBuild: (id: string, name: string, budget: number | null, parts: Part[]) => void;
   addPart: (part: Part) => void;
   removePart: (partId: string) => void;
@@ -29,26 +28,35 @@ function normalizeCategory(category: string): string {
 
 export const BuildContext = createContext<BuildState | null>(null);
 
+const defaultName = 'My Custom PC';
+
+function draftFingerprint(name: string, budget: number | null, parts: Part[]): string {
+  const selections = parts.map(part => [part.part_id, part.quantity ?? 1] as const);
+  selections.sort(([left], [right]) => left.localeCompare(right));
+  return JSON.stringify([name, budget, selections]);
+}
+
 /** Creates the state and actions shared by a build provider. */
 export function useBuildState(): BuildState {
   const [buildId, setBuildId] = useState<string | null>(null);
   const [budget, setBudget] = useState<number | null>(null);
   const [selectedParts, setSelectedParts] = useState<Part[]>([]);
-  const [buildName, setBuildName] = useState('My Custom PC');
+  const [buildName, setBuildName] = useState(defaultName);
+  const [baseline, setBaseline] = useState(() => draftFingerprint(defaultName, null, []));
 
   return useMemo(() => ({
     buildId,
     budget,
     selectedParts,
     buildName,
-    setBuildId,
+    hasUnsavedChanges: draftFingerprint(buildName, budget, selectedParts) !== baseline,
     setBudget,
-    setBuildName,
     loadBuild: (id: string, name: string, nextBudget: number | null, parts: Part[]) => {
       setBuildId(id);
       setBuildName(name);
       setBudget(nextBudget ?? null);
       setSelectedParts(parts);
+      setBaseline(draftFingerprint(name, nextBudget ?? null, parts));
     },
     addPart: (part: Part) => setSelectedParts((previous) => {
       if (supportsMultiple(part.category)) {
@@ -64,9 +72,15 @@ export function useBuildState(): BuildState {
       setSelectedParts((previous) => previous.map((part) => part.part_id === partId && supportsMultiple(part.category) ? { ...part, quantity } : part));
     },
     removePart: (partId: string) => setSelectedParts((previous) => previous.filter((part) => part.part_id !== partId)),
-    clearBuild: () => { setBuildId(null); setBudget(null); setSelectedParts([]); setBuildName('My Custom PC'); },
+    clearBuild: () => {
+      setBuildId(null);
+      setBudget(null);
+      setSelectedParts([]);
+      setBuildName(defaultName);
+      setBaseline(draftFingerprint(defaultName, null, []));
+    },
     getTotalPrice: () => selectedParts.reduce((total, part) => total + (part.price ?? 0) * (part.quantity ?? 1), 0),
-  }), [buildId, budget, selectedParts, buildName]);
+  }), [buildId, budget, selectedParts, buildName, baseline]);
 }
 
 /** Makes one active build available to every descendant route. */

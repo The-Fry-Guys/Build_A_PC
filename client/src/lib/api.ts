@@ -177,6 +177,22 @@ export interface CatalogPart {
   created_at: string;
 }
 
+/** One catalog specification used by a compatibility rule. */
+export interface CompatibilitySpecification {
+  label: string;
+  value: string;
+}
+
+/** Full public catalog detail for the part information dialog. */
+export interface CatalogPartDetail extends CatalogPart {
+  /**
+   * Optional while a deployed API is being upgraded. Older API versions return
+   * the base catalog part without the compatibility-detail fields.
+   */
+  specification_verified?: boolean;
+  compatibility_specifications?: CompatibilitySpecification[];
+}
+
 /** Global non-null price bounds for the catalog slider. */
 export interface CatalogPriceRange {
   min_price: number | null;
@@ -335,6 +351,11 @@ export function getCatalogParts(input: CatalogRequest): Promise<DirectoryPage<Ca
 /** Loads the catalog-wide minimum and maximum listed prices. */
 export function getCatalogPriceRange(): Promise<CatalogPriceRange> {
   return request('/parts/price-range', { method: 'GET' }, false);
+}
+
+/** Loads a part and the catalog values used by compatibility rules. */
+export function getCatalogPart(id: string): Promise<CatalogPartDetail> {
+  return request(`/parts/${encodeURIComponent(id)}`, { method: 'GET' }, false);
 }
 
 /** Loads the current user's paginated builds, optionally filtered by name. */

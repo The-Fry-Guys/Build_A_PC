@@ -29,6 +29,7 @@ import org.springframework.data.domain.PageRequest
 class CatalogPartController(
     private val repository: CatalogPartRepository,
     private val jdbc: JdbcTemplate,
+    private val compatibilitySnapshots: CompatibilitySnapshotRepository,
 ) {
     /** Returns the global listed-price bounds used to scale the catalog range slider. */
     @GetMapping("/price-range")
@@ -41,8 +42,11 @@ class CatalogPartController(
     /** Returns the requested catalog part or reports a missing resource. */
     @GetMapping("/{id}")
     /** Handles get Part. */
-    fun getPart(@PathVariable id: UUID): PartResponse =
-        repository.findById(id).orElseThrow { ResourceNotFoundException() }.toResponse()
+    fun getPart(@PathVariable id: UUID): PartDetailResponse {
+        val part = repository.findById(id).orElseThrow { ResourceNotFoundException() }
+        val snapshot = compatibilitySnapshots.findForPart(id)
+        return part.toDetailResponse(snapshot)
+    }
 
     /** Adds a catalog part through an administrator-only route. */
     @PostMapping(consumes = [MediaType.APPLICATION_JSON_VALUE])
@@ -302,5 +306,78 @@ data class PartResponse(
     @get:JsonProperty("created_at") val createdAt: Instant,
 )
 
+/** A catalog part plus the verified inputs that the compatibility engine can use. */
+data class PartDetailResponse(
+    @get:JsonProperty("part_id") val partId: UUID,
+    val category: String,
+    val name: String,
+    val price: BigDecimal?,
+    @get:JsonProperty("created_at") val createdAt: Instant,
+    @get:JsonProperty("specification_verified") val specificationVerified: Boolean,
+    @get:JsonProperty("compatibility_specifications") val compatibilitySpecifications: List<PartCompatibilitySpecification>,
+)
+
+/** One human-readable catalog value that participates in the compatibility rules. */
+data class PartCompatibilitySpecification(val label: String, val value: String)
+
 /** Maps a persisted catalog part to its public API representation. */
 private fun CatalogPart.toResponse() = PartResponse(id, category, name, price, createdAt)
+
+/** Maps only rule inputs, rather than exposing implementation-specific database details. */
+private fun CatalogPart.toDetailResponse(snapshot: CompatibilityPartSnapshot?): PartDetailResponse = PartDetailResponse(
+    partId = id,
+    category = category,
+    name = name,
+    price = price,
+    createdAt = createdAt,
+    specificationVerified = snapshot?.specificationVerified ?: false,
+    compatibilitySpecifications = snapshot?.compatibilitySpecifications().orEmpty(),
+)
+
+/** Returns the category-specific fields consumed by compatibility checks. */
+private fun CompatibilityPartSnapshot.compatibilitySpecifications(): List<PartCompatibilitySpecification> {
+    fun text(label: String, value: String?): PartCompatibilitySpecification? =
+        value?.trim()?.takeIf { it.isNotEmpty() }?.let { PartCompatibilitySpecification(label, it.replace(",", ", ")) }
+    fun number(label: String, value: Int?, suffix: String = ""): PartCompatibilitySpecification? =
+        value?.let { PartCompatibilitySpecification(label, "$it$suffix") }
+
+    return when (category.lowercase()) {
+        "cpu" -> listOfNotNull(text("CPU socket", cpuSocket), number("CPU power draw", cpuTdpWatts, " W"))
+        "motherboard" -> listOfNotNull(
+            text("Motherboard socket", motherboardSocket), text("Motherboard form factor", motherboardFormFactor),
+            number("Memory slots", motherboardMemorySlots), number("Maximum memory", motherboardMaxMemoryGb, " GB"),
+            text("Supported memory type", motherboardMemoryType), number("Minimum memory speed", motherboardMinMemorySpeedMtS, " MT/s"),
+            number("Maximum memory speed", motherboardMaxMemorySpeedMtS, " MT/s"), number("Case fan headers", motherboardFanHeaders),
+            number("M.2 slots", motherboardM2Slots), text("Supported M.2 sizes", motherboardM2SupportedSizes),
+            text("Supported M.2 interfaces", motherboardM2SupportedInterfaces), number("SATA ports", motherboardSataPorts),
+            number("Internal USB 2 headers", motherboardUsb2Headers), number("Internal USB 3 Type-A headers", motherboardUsb3Headers),
+            number("Internal USB Type-C headers", motherboardUsbCHeaders),
+        )
+        "memory" -> listOfNotNull(
+            text("Memory type", memoryType), number("Modules per kit", memoryModulesPerKit),
+            number("Capacity per kit", memoryCapacityGbPerKit, " GB"), number("Rated speed", memoryRatedSpeedMtS, " MT/s"),
+        )
+        "internal-hard-drive" -> listOfNotNull(text("Storage interface", storageInterface), text("Storage form factor", storageFormFactor))
+        "case-fan" -> listOfNotNull(number("Fan header requirement", fanHeaderRequirements))
+        "power-supply" -> listOfNotNull(
+            number("PSU wattage", psuWattage, " W"), text("PSU modularity", psuModularity), text("PSU form factor", psuFormFactor),
+            number("EPS 8-pin connectors", psuEps8PinCount), number("PCIe 8-pin connectors", psuPcie8PinCount),
+            number("12VHPWR connectors", psuPcie12VhpwrCount), number("12V-2x6 connectors", psuPcie12V2x6Count),
+        )
+        "video-card" -> listOfNotNull(
+            number("GPU length", gpuLengthMm, " mm"), number("GPU power draw", gpuPowerDrawWatts, " W"),
+            text("GPU power connectors", gpuPowerConnectors), number("Recommended PSU", gpuRecommendedPsuWatts, " W"),
+        )
+        "case" -> listOfNotNull(
+            number("Maximum GPU length", caseMaxGpuLengthMm, " mm"), text("Supported motherboard form factors", caseSupportedMotherboardFormFactors),
+            text("Supported PSU form factor", caseSupportedPsuFormFactors), number("Maximum CPU cooler height", caseMaxCpuCoolerHeightMm, " mm"),
+            text("Supported radiator sizes", caseSupportedRadiatorSizesMm), number("Front USB 2 ports", caseFrontUsb2Ports),
+            number("Front USB 3 Type-A ports", caseFrontUsb3TypeAPorts), number("Front USB Type-C ports", caseFrontUsbTypeCPorts),
+        )
+        "cpu-cooler" -> listOfNotNull(
+            text("Supported CPU sockets", cpuCoolerSupportedSockets), text("Cooler type", cpuCoolerType),
+            number("Cooler height", cpuCoolerHeightMm, " mm"), number("Radiator size", cpuCoolerRadiatorSizeMm, " mm"),
+        )
+        else -> emptyList()
+    }
+}

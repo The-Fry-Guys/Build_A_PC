@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
+import java.util.Optional
 
 @WebMvcTest(CatalogPartController::class)
 @Import(SecurityConfig::class)
@@ -34,6 +35,27 @@ class CatalogPartControllerTest @Autowired constructor(private val mvc: MockMvc)
 
     @MockitoBean
     private lateinit var repository: CatalogPartRepository
+
+    @MockitoBean
+    private lateinit var compatibilitySnapshots: CompatibilitySnapshotRepository
+
+    /** Verifies the single-part response includes the rule inputs shown in the catalog dialog. */
+    @Test
+    fun `getPart returns compatibility specifications`() {
+        val id = UUID.randomUUID()
+        val part = CatalogPart(id, "cpu", "Test CPU", BigDecimal("199.99"), Instant.now())
+        `when`(repository.findById(id)).thenReturn(Optional.of(part))
+        `when`(compatibilitySnapshots.findForPart(id)).thenReturn(
+            CompatibilityPartSnapshot(partId = id, category = "cpu", name = "Test CPU", quantity = 1, cpuSocket = "AM5", cpuTdpWatts = 105),
+        )
+
+        mvc.perform(get("/api/v1/parts/$id").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.specification_verified").value(true))
+            .andExpect(jsonPath("$.compatibility_specifications[0].label").value("CPU socket"))
+            .andExpect(jsonPath("$.compatibility_specifications[0].value").value("AM5"))
+            .andExpect(jsonPath("$.compatibility_specifications[1].value").value("105 W"))
+    }
 
     /** Verifies that providing a category query parameter returns matching catalog parts. */
     @Test

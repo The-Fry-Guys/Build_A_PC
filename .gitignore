@@ -21,3 +21,5 @@ client/test-results/
 local.properties
 .env
 .temp
+# Local coding-session transcripts
+/codex-session-*.md

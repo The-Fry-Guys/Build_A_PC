@@ -1,14 +1,13 @@
 import { Redirect, useFocusEffect } from 'expo-router';
 import Head from 'expo-router/head';
 import { useCallback, useState, type PropsWithChildren } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSession } from '@/auth/session-provider';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { benchLayout } from '@/constants/bench-layout';
+import { bench, categoryName } from '@/constants/parts-bench';
 import { BottomTabInset } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 
 import { useAdminDirectory, type DirectoryKind, type DirectoryRecord } from './use-admin-directory';
 
@@ -20,15 +19,15 @@ const partCategories = new Set([
 ]);
 
 /** A shared accessible action with consistent web and touch targets. */
-function AdminButton({ children, onPress, disabled = false, selected = false, label, expanded }: PropsWithChildren<{
-  onPress: () => void; disabled?: boolean; selected?: boolean; label?: string; expanded?: boolean;
+function AdminButton({ children, onPress, disabled = false, selected = false, label, expanded, tone = 'secondary' }: PropsWithChildren<{
+  onPress: () => void; disabled?: boolean; selected?: boolean; label?: string; expanded?: boolean; tone?: 'secondary' | 'primary' | 'danger';
 }>) {
-  const theme = useTheme();
   return <Pressable accessibilityRole="button"
     accessibilityLabel={label ?? (selected && typeof children === 'string' ? `${children} (current section)` : undefined)}
     accessibilityState={{ disabled, expanded }} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [styles.button, { backgroundColor: selected ? theme.backgroundSelected : theme.backgroundElement, opacity: disabled ? 0.55 : pressed ? 0.75 : 1 }]}>
-    <ThemedText type="smallBold">{children}</ThemedText>
+    style={({ pressed }) => [styles.button, (selected || tone === 'primary') && styles.primary,
+      tone === 'danger' && styles.dangerAction, (disabled || pressed) && styles.dimmed]}>
+    <Text style={[styles.buttonText, (selected || tone === 'primary') && styles.primaryText, tone === 'danger' && styles.dangerText]}>{children}</Text>
   </Pressable>;
 }
 
@@ -37,8 +36,8 @@ function RecordRow({ record, wide, onEdit, onDelete, showDelete }: { record: Dir
   const [expanded, setExpanded] = useState(false);
   const isUser = 'email' in record;
   const title = isUser ? record.display_name || record.email : record.name;
-  const subtitle = isUser ? record.email : record.category;
-  const summary = isUser ? record.role : record.price === null ? 'Price not available' : `Price: ${record.price.toFixed(2)}`;
+  const subtitle = isUser ? record.email : categoryName(record.category);
+  const summary = isUser ? record.role : record.price === null ? 'Price not available' : `Price: $${record.price.toFixed(2)}`;
   const detailsAction = expanded ? 'Hide details' : 'View details';
   const fields = isUser ? {
     ID: record.id, Email: record.email, 'Display name': record.display_name ?? 'Not provided', Role: record.role,
@@ -47,29 +46,30 @@ function RecordRow({ record, wide, onEdit, onDelete, showDelete }: { record: Dir
     ID: record.part_id, Name: record.name, Category: record.category,
     Price: record.price === null ? 'Not available' : String(record.price), Created: new Date(record.created_at).toLocaleString(),
   };
-  return <ThemedView type="backgroundElement" style={styles.card}>
+  return <View style={styles.card}>
     <View style={[styles.record, wide && styles.wideRow]}>
       <View style={styles.recordTitle}>
-        <ThemedText type="smallBold">{title}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">{subtitle}</ThemedText>
+        <Text style={styles.label}>{title}</Text>
+        <Text style={benchLayout.muted}>{subtitle}</Text>
       </View>
-      <ThemedText type="small">{summary}</ThemedText>
-      <AdminButton label={`${detailsAction} for ${title}`} expanded={expanded} onPress={() => setExpanded(!expanded)}>
-        {detailsAction}
-      </AdminButton>
-      <AdminButton label={`Edit ${title}`} onPress={onEdit}>Edit</AdminButton>
-      {showDelete && <AdminButton label={`Delete ${title}`} onPress={onDelete}>Delete</AdminButton>}
+      <Text style={benchLayout.text}>{summary}</Text>
+      <View style={styles.rowActions}>
+        <AdminButton label={`${detailsAction} for ${title}`} expanded={expanded} onPress={() => setExpanded(!expanded)}>
+          {detailsAction}
+        </AdminButton>
+        <AdminButton label={`Edit ${title}`} onPress={onEdit}>Edit</AdminButton>
+        {showDelete && <AdminButton label={`Delete ${title}`} onPress={onDelete} tone="danger">Delete</AdminButton>}
+      </View>
     </View>
     {expanded && <View style={styles.details}>{Object.entries(fields).map(([label, value]) =>
-      <ThemedText key={label} type="small" selectable>{label}: {value}</ThemedText>,
+      <Text key={label} style={benchLayout.text} selectable>{label}: {value}</Text>,
     )}</View>}
-  </ThemedView>;
+  </View>;
 }
 
 /** Shows bounded search results and retry, empty, and pagination states for either directory. */
 function AdminDirectory({ kind, currentUserId }: { kind: DirectoryKind; currentUserId: string }) {
   const directory = useAdminDirectory(kind, true);
-  const theme = useTheme();
   const wide = useWindowDimensions().width >= 768;
   const busy = directory.isFetching || directory.pendingSearch;
   const data = directory.data;
@@ -137,54 +137,54 @@ function AdminDirectory({ kind, currentUserId }: { kind: DirectoryKind; currentU
     } catch { /* Mutation error is rendered below with its API message. */ }
   };
   return <View style={styles.directory}>
-    <ThemedText type="smallBold">Search {kind}</ThemedText>
+    <Text style={styles.label}>Search {kind}</Text>
     <TextInput accessibilityLabel={`Search ${kind}`} value={directory.text} onChangeText={directory.setText}
       placeholder={kind === 'users' ? 'Email, display name, or ID' : 'Part name, category, or ID'}
-      placeholderTextColor={theme.textSecondary} autoCapitalize="none" autoCorrect={false}
-      style={[styles.input, { color: theme.text, borderColor: theme.textSecondary, backgroundColor: theme.background }]} />
-    {kind === 'parts' && <AdminButton onPress={() => { setEditing(null); setCreating(true); setFormError(''); setPartName(''); setCategory(''); setPrice(''); }}>Create part</AdminButton>}
+      placeholderTextColor={bench.muted} autoCapitalize="none" autoCorrect={false}
+      style={benchLayout.input} />
+    {kind === 'parts' && <AdminButton tone="primary" onPress={() => { setEditing(null); setCreating(true); setFormError(''); setPartName(''); setCategory(''); setPrice(''); }}>Create part</AdminButton>}
     {(editing || creating) ? <View>
-      <ThemedView type="backgroundElement" style={styles.form}>
-      <ThemedText type="smallBold">{creating ? 'Create part' : kind === 'users' ? 'Edit user' : 'Edit part'}</ThemedText>
+      <View style={styles.form}>
+      <Text style={styles.label}>{creating ? 'Create part' : kind === 'users' ? 'Edit user' : 'Edit part'}</Text>
       {kind === 'users' ? <>
-        <ThemedText type="small">Email</ThemedText>
-        <TextInput accessibilityLabel="Email" value={email} onChangeText={setEmail} maxLength={254} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} style={[styles.input, { color: theme.text, borderColor: theme.textSecondary, backgroundColor: theme.background }]} />
-        <ThemedText type="small">Display name</ThemedText>
-        <TextInput accessibilityLabel="Display name" value={displayName} onChangeText={setDisplayName} maxLength={255} placeholder="Optional display name" placeholderTextColor={theme.textSecondary} style={[styles.input, { color: theme.text, borderColor: theme.textSecondary, backgroundColor: theme.background }]} />
+        <Text style={benchLayout.text}>Email</Text>
+        <TextInput accessibilityLabel="Email" value={email} onChangeText={setEmail} maxLength={254} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} style={benchLayout.input} />
+        <Text style={benchLayout.text}>Display name</Text>
+        <TextInput accessibilityLabel="Display name" value={displayName} onChangeText={setDisplayName} maxLength={255} placeholder="Optional display name" placeholderTextColor={bench.muted} style={benchLayout.input} />
       </> : <>
-        <ThemedText type="small">Part name</ThemedText>
-        <TextInput accessibilityLabel="Part name" value={partName} onChangeText={setPartName} maxLength={255} style={[styles.input, { color: theme.text, borderColor: theme.textSecondary, backgroundColor: theme.background }]} />
-        <ThemedText type="small">Category</ThemedText>
-        <TextInput accessibilityLabel="Category" value={category} onChangeText={setCategory} maxLength={80} style={[styles.input, { color: theme.text, borderColor: theme.textSecondary, backgroundColor: theme.background }]} />
-        <ThemedText type="small">Price (optional)</ThemedText>
-        <TextInput accessibilityLabel="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="Leave blank if unavailable" placeholderTextColor={theme.textSecondary} style={[styles.input, { color: theme.text, borderColor: theme.textSecondary, backgroundColor: theme.background }]} />
+        <Text style={benchLayout.text}>Part name</Text>
+        <TextInput accessibilityLabel="Part name" value={partName} onChangeText={setPartName} maxLength={255} style={benchLayout.input} />
+        <Text style={benchLayout.text}>Category</Text>
+        <TextInput accessibilityLabel="Category" value={category} onChangeText={setCategory} maxLength={80} style={benchLayout.input} />
+        <Text style={benchLayout.text}>Price (optional)</Text>
+        <TextInput accessibilityLabel="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="Leave blank if unavailable" placeholderTextColor={bench.muted} style={benchLayout.input} />
       </>}
-      {formError ? <ThemedText accessibilityRole="alert">{formError}</ThemedText> : null}
-      <View style={styles.sections}><AdminButton disabled={saving} onPress={() => { void submit(); }}>{saving ? 'Saving…' : 'Save'}</AdminButton><AdminButton disabled={saving} onPress={clearForm}>Cancel</AdminButton></View>
-      </ThemedView>
-      {mutationError ? <View accessibilityRole="alert" style={styles.message}><ThemedText>{mutationError instanceof Error ? mutationError.message : String(mutationError)}</ThemedText></View> : null}
+      {formError ? <Text accessibilityRole="alert">{formError}</Text> : null}
+      <View style={styles.sections}><AdminButton tone="primary" disabled={saving} onPress={() => { void submit(); }}>{saving ? 'Saving…' : 'Save'}</AdminButton><AdminButton disabled={saving} onPress={clearForm}>Cancel</AdminButton></View>
+      </View>
+      {mutationError ? <View accessibilityRole="alert" style={styles.message}><Text>{mutationError instanceof Error ? mutationError.message : String(mutationError)}</Text></View> : null}
     </View> : <>
-      {mutationError ? <View accessibilityRole="alert" style={styles.message}><ThemedText>{mutationError instanceof Error ? mutationError.message : String(mutationError)}</ThemedText></View> : null}
-      {deleting && <ThemedText accessibilityLiveRegion="polite">Deleting…</ThemedText>}
+      {mutationError ? <View accessibilityRole="alert" style={styles.message}><Text>{mutationError instanceof Error ? mutationError.message : String(mutationError)}</Text></View> : null}
+      {deleting && <Text accessibilityLiveRegion="polite">Deleting…</Text>}
       <View accessibilityLiveRegion="polite" style={styles.status}>
         {busy ? <ActivityIndicator accessibilityLabel={`Loading ${kind}`} /> :
-          <ThemedText type="small">{data?.totalElements ?? 0} {kind} found</ThemedText>}
+          <Text style={benchLayout.text}>{data?.totalElements ?? 0} {kind} found</Text>}
       </View>
       {directory.error && <View accessibilityRole="alert" style={styles.message}>
-        <ThemedText>{directory.error.message}</ThemedText>
+        <Text>{directory.error.message}</Text>
         <AdminButton onPress={() => { void directory.refetch(); }}>Retry results</AdminButton>
       </View>}
       <View style={styles.results}>
         {records.map((record) => <RecordRow key={'email' in record ? record.id : record.part_id} record={record} wide={wide}
           onEdit={() => startEdit(record)} onDelete={() => confirmDelete(record)} showDelete={!('email' in record && record.id === currentUserId)} />)}
-        {!busy && !directory.error && records.length === 0 && <ThemedText>No {kind} found. Try another search.</ThemedText>}
+        {!busy && !directory.error && records.length === 0 && <Text>No {kind} found. Try another search.</Text>}
       </View>
-      <View style={styles.pagination}>
+      {data && data.totalPages > 1 && <View style={styles.pagination}>
         <AdminButton disabled={busy || directory.page === 0} onPress={() => directory.setPage(directory.page - 1)}>Previous</AdminButton>
-        <ThemedText type="small">Page {data?.totalPages ? directory.page + 1 : 0} of {data?.totalPages ?? 0}</ThemedText>
+        <Text style={benchLayout.text}>Page {data?.totalPages ? directory.page + 1 : 0} of {data?.totalPages ?? 0}</Text>
         <AdminButton disabled={busy || !data || directory.page + 1 >= data.totalPages}
           onPress={() => directory.setPage(directory.page + 1)}>Next</AdminButton>
-      </View>
+      </View>}
     </>}
   </View>;
 }
@@ -201,15 +201,15 @@ export default function AdminScreen() {
     return () => { active = false; };
   }, [refresh]));
 
-  if (loading || !ready) return <ThemedView style={styles.loading}><ActivityIndicator accessibilityLabel="Checking admin access" /></ThemedView>;
+  if (loading || !ready) return <View style={styles.loading}><ActivityIndicator accessibilityLabel="Checking admin access" /></View>;
   if (user?.role !== 'ADMIN') return <Redirect href="/" />;
 
-  return <ThemedView style={styles.screen}>
+  return <View style={benchLayout.screen}>
     <Head><title>Admin tools | Build A PC</title></Head>
     <SafeAreaView style={styles.safeArea}>
     <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
-    <View style={styles.heading}><ThemedText type="subtitle" accessibilityRole="header">Admin tools</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">View and search account and catalog information.</ThemedText></View>
+    <View style={styles.heading}><Text style={benchLayout.title} accessibilityRole="header">Admin tools</Text>
+      <Text style={benchLayout.muted}>View and search account and catalog information.</Text></View>
     <View style={styles.sections}>
       <AdminButton selected={kind === 'users'} onPress={() => setKind('users')}>Users</AdminButton>
       <AdminButton selected={kind === 'parts'} onPress={() => setKind('parts')}>Parts</AdminButton>
@@ -218,28 +218,34 @@ export default function AdminScreen() {
     </View>
     <AdminDirectory key={`${user.id}:${kind}`} kind={kind} currentUserId={user.id} />
     </ScrollView>
-  </SafeAreaView></ThemedView>;
+  </SafeAreaView></View>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, minHeight: 0, alignItems: 'center' },
-  safeArea: { flex: 1, minHeight: 0, width: '100%', maxWidth: 1100 },
+  safeArea: { flex: 1, minHeight: 0, width: '100%', maxWidth: bench.contentWidth, alignSelf: 'center' },
   pageScroll: { flex: 1, minHeight: 0, width: '100%' },
-  pageContent: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: BottomTabInset + 24, gap: 12 },
-  loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  heading: { gap: 8 },
+  pageContent: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 16, paddingBottom: Platform.OS === 'web' ? 16 : BottomTabInset + 24, gap: 12 },
+  loading: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: bench.canvas },
+  heading: { gap: 4 },
   sections: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  button: { minHeight: 44, minWidth: 80, padding: 12, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 44, paddingHorizontal: 10, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: bench.cobaltTint },
+  buttonText: { color: bench.cobalt, fontSize: 13, fontWeight: '700' },
+  primary: { backgroundColor: bench.cobalt },
+  primaryText: { color: bench.surface },
+  dangerAction: { backgroundColor: bench.dangerTint },
+  dangerText: { color: bench.danger },
+  dimmed: { opacity: 0.6 },
   directory: { width: '100%', gap: 8 },
-  input: { borderWidth: 1, borderRadius: 8, padding: 12, minHeight: 48, fontSize: 16 },
+  label: { color: bench.ink, fontSize: 14, fontWeight: '700' },
   status: { minHeight: 28, justifyContent: 'center' },
   message: { gap: 8, paddingVertical: 12 },
-  results: { gap: 12, paddingBottom: 12 },
-  card: { borderRadius: 10 },
-  record: { padding: 16, gap: 12, minHeight: 64 },
-  wideRow: { flexDirection: 'row', alignItems: 'center' },
-  recordTitle: { flex: 1, gap: 4 },
-  details: { padding: 16, paddingTop: 0, gap: 6 },
-  form: { borderRadius: 10, padding: 16, gap: 8 },
+  results: { gap: 8 },
+  card: { backgroundColor: bench.surface, borderWidth: 1, borderColor: bench.line, borderRadius: 8 },
+  record: { padding: 12, gap: 6 },
+  wideRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  recordTitle: { flex: 1, minWidth: 0, gap: 2 },
+  rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  details: { padding: 12, paddingTop: 0, gap: 4 },
+  form: { backgroundColor: bench.surface, borderWidth: 1, borderColor: bench.line, borderRadius: 8, padding: 14, gap: 8 },
   pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
 });

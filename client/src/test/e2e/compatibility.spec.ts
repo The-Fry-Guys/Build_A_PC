@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from './fixtures';
+import { addCatalogPart, expect, test } from './fixtures';
 
 /** Uses real seeded specifications, HTTP preview requests, and PostgreSQL. */
 test('a third M2 drive exceeds two slots and removing it clears the conflict', async ({ page, request }) => {
@@ -11,9 +11,7 @@ test('a third M2 drive exceeds two slots and removing it clears the conflict', a
   await page.goto('/parts');
   const add = async (name: string) => {
     await page.getByLabel('Search parts', { exact: true }).fill(name);
-    const card = page.getByText(name, { exact: true }).filter({ visible: true }).locator('..');
-    await expect(card).toBeVisible();
-    await card.getByRole('button').click();
+    await addCatalogPart(page, name);
   };
   await add('Demo Two Slot Board');
   await add('Demo M2 SSD');

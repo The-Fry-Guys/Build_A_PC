@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { addCatalogPart, expect, test } from './fixtures';
 
 const api = 'http://127.0.0.1:8080/api/v1';
 const cpuId = '33333333-3333-3333-3333-333333333333';
@@ -16,7 +16,7 @@ test('a signed-in user can filter by CPU specs and add the matching part to My B
   }
 
   await page.goto('/parts');
-  await page.getByRole('button', { name: 'cpu', exact: true }).click();
+  await page.getByRole('button', { name: 'CPU', exact: true }).click();
   const minCores = page.getByLabel('Min cores', { exact: true });
   await minCores.fill('9');
   await expect(page.getByText('No parts match those filters.')).toBeVisible();
@@ -32,8 +32,7 @@ test('a signed-in user can filter by CPU specs and add the matching part to My B
   expect(filtered.ok()).toBeTruthy();
   expect(await filtered.json()).toMatchObject({ content: [{ part_id: cpuId }], totalElements: 1 });
 
-  const cpu = page.getByText('Demo CPU', { exact: true }).filter({ visible: true }).locator('..');
-  await cpu.getByRole('button', { name: 'Add to Build', exact: true }).click();
+  await addCatalogPart(page, 'Demo CPU');
   await page.getByRole('link', { name: 'My Build', exact: true }).click();
   await expect(page).toHaveURL(/\/my-build$/);
   await expect(page.getByText('Demo CPU', { exact: true }).filter({ visible: true })).toBeVisible();

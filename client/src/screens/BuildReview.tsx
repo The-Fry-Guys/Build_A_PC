@@ -1,24 +1,14 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { Link } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-    ActivityIndicator,
-    FlatList,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
-} from 'react-native';
-import {
-    ApiError,
-    AppUser,
-    BuildReview,
-    createBuildReview,
-    deleteBuildReview,
-    getBuildReviews,
-} from '../lib/api';
+import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import BenchAction from '@/components/bench-action';
+import ReviewRating from '@/components/review-rating';
+import { PageMain, SkipLink } from '@/components/web-landmarks';
+import { benchLayout } from '@/constants/bench-layout';
+import { bench } from '@/constants/parts-bench';
+import { ApiError, createBuildReview, deleteBuildReview, getBuildReviews, type AppUser, type BuildReview } from '@/lib/api';
 
-/** Props passed from the build reviews route. */
 interface BuildReviewsProps {
     buildId: string;
     buildName?: string;
@@ -26,245 +16,163 @@ interface BuildReviewsProps {
     currentUser: AppUser | null;
 }
 
-const RATINGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const MAX_COMMENT_LENGTH = 1000;
 
-export default function BuildReviews({buildId, buildName, author, currentUser,}: BuildReviewsProps) {
+export default function BuildReviews({ buildId, buildName, author, currentUser }: BuildReviewsProps) {
     const queryClient = useQueryClient();
     const [page, setPage] = useState(0);
     const [submitting, setSubmitting] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [rating, setRating] = useState<number>(8);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [error, setError] = useState('');
+    const [rating, setRating] = useState<number | null>(null);
     const [comment, setComment] = useState('');
-
-    const queryKey = ['build-reviews', currentUser?.id, buildId, page];
-    const reviewsQuery = useQuery({
-        queryKey,
+    const listKey = ['build-reviews', currentUser?.id, buildId];
+    const query = useQuery({
+        queryKey: [...listKey, page],
         queryFn: ({ signal }) => getBuildReviews(buildId, { page, size: 10, signal }),
+        enabled: currentUser !== null,
     });
-    const reviews = reviewsQuery.data?.content ?? [];
-    const totalPages = reviewsQuery.data?.totalPages ?? 0;
-    const loading = reviewsQuery.isPending;
-    const displayedError = error ?? reviewsQuery.error?.message;
+    const totalPages = query.data?.totalPages ?? 0;
 
-    /** Validates and submits a new 1–10 rating and comment, prepending it to the list. */
     const handleSubmit = async () => {
-        const trimmed = comment.trim();
-        if (!trimmed) {
-            setError('Please enter a comment before submitting.');
-            return;
-        }
+        if (rating === null) { setError('Choose a rating from 1 to 10.'); return; }
+        if (!comment.trim()) { setError('Please enter a comment before submitting.'); return; }
 
         setSubmitting(true);
-        setError(null);
+        setError('');
         try {
-            const created = await createBuildReview(buildId, { rating, comment: trimmed });
-            queryClient.setQueryData<Awaited<ReturnType<typeof getBuildReviews>>>(queryKey,
-                (previous) => previous ? { ...previous, content: [created, ...previous.content] } : previous);
+            await createBuildReview(buildId, { rating, comment: comment.trim() });
             setComment('');
-            setRating(8);
-        } catch (err) {
-            setError(err instanceof ApiError ? err.message : 'Failed to post review.');
+            setRating(null);
+            setPage(0);
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: listKey }),
+                queryClient.invalidateQueries({ queryKey: ['community-builds', currentUser?.id] }),
+            ]);
+        } catch (failure) {
+            setError(failure instanceof ApiError ? failure.message : 'Failed to post review.');
         } finally {
             setSubmitting(false);
         }
     };
 
-    /** Deletes a review on the server and removes it from local state. */
     const handleDelete = async (reviewId: string) => {
-        setError(null);
+        setDeletingId(reviewId);
+        setError('');
         try {
             await deleteBuildReview(buildId, reviewId);
-            queryClient.setQueryData<Awaited<ReturnType<typeof getBuildReviews>>>(queryKey,
-                (previous) => previous ? { ...previous, content: previous.content.filter((r) => r.id !== reviewId) } : previous);
-        } catch (err) {
-            setError(err instanceof ApiError ? err.message : 'Failed to delete review.');
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: listKey }),
+                queryClient.invalidateQueries({ queryKey: ['community-builds', currentUser?.id] }),
+            ]);
+        } catch (failure) {
+            setError(failure instanceof ApiError ? failure.message : 'Failed to delete review.');
+        } finally {
+            setDeletingId(null);
         }
     };
 
-    /** Only the review's author or an admin is allowed to delete a review. */
-    const canDelete = (review: BuildReview) =>
-        currentUser !== null &&
-        (currentUser.id === review.user_id || currentUser.role === 'ADMIN');
-
-    return (
-        <View style = {styles.container}>
-            <Text style = {styles.title}> {buildName ?? 'Build Reviews'} </Text>
-            {author && <Text style = {styles.subtitle}> Built by {author} </Text>}
-
-            {displayedError && <Text style = {styles.errorText}> {displayedError} </Text>}
-
-            {currentUser ? (
-                <View style = {styles.form}>
-                    <Text style = {styles.label}>Rating (1–10): {rating}/10</Text>
-                    <View style = {styles.ratingRow}>
-                        {RATINGS.map((num) => (
-                            <Pressable
-                                key = {num}
-                                style = {[styles.ratingBtn, rating === num && styles.ratingBtnActive]}
-                                onPress={() => setRating(num)}
-                            >
-                                <Text
-                                    style = {[
-                                        styles.ratingBtnText,
-                                        rating === num && styles.ratingBtnTextActive,
-                                    ]}
-                                >
-                                    {num}
-                                </Text>
-                            </Pressable>
-                        ))}
-                    </View>
-
-                    <TextInput
-                        style = {styles.commentInput}
-                        placeholder = "Write your critique or suggestions..."
-                        value = {comment}
-                        onChangeText = {setComment}
-                        multiline
-                        maxLength = {MAX_COMMENT_LENGTH}
-                    />
-                    <Text style = {styles.charCount}>
-                        {comment.length}/{MAX_COMMENT_LENGTH}
-                    </Text>
-
-                    <Pressable
-                        style = {[styles.submitBtn, submitting && styles.disabledBtn]}
-                        disabled = {submitting}
-                        onPress = {handleSubmit}
-                    >
-                        <Text style = {styles.submitBtnText}>
-                            {submitting ? 'Posting...' : 'Post Review'}
-                        </Text>
-                    </Pressable>
+    const row = (item: BuildReview) => (
+        <View style={[benchLayout.panel, styles.review]}>
+            <View style={styles.reviewHeader}>
+                <View style={styles.author}>
+                    <Text style={styles.label}>{item.author_display_name ?? 'Anonymous'} · {item.rating}/10</Text>
+                    <Text style={benchLayout.muted}>{new Date(item.created_at).toLocaleDateString()}</Text>
                 </View>
-            ) : (
-                <Text style = {styles.signInNote}>Sign in to rate and critique this build. </Text>
-            )}
-
-            {loading ? (
-                <ActivityIndicator size = "large" style = {styles.loader} />
-            ) : (
-                <FlatList
-                    data = {reviews}
-                    keyExtractor = {(item) => item.id}
-                    ListEmptyComponent = {
-                        <Text style = {styles.emptyText}>No reviews yet. Be the first! </Text>
-                    }
-                    renderItem = {({ item }) => (
-                        <View style = {styles.reviewCard}>
-                            <View style = {styles.reviewHeader}>
-                                <Text style = {styles.reviewAuthor}>
-                                    {item.author_display_name ?? 'Anonymous'} • ★ {item.rating}/10
-                                </Text>
-                                {canDelete(item) && (
-                                    <Pressable onPress={() => handleDelete(item.id)}>
-                                        <Text style = {styles.deleteText}> Delete </Text>
-                                    </Pressable>
-                                )}
-                            </View>
-                            <Text style = {styles.reviewComment}>{item.comment} </Text>
-                            <Text style = {styles.reviewDate}>
-                                {new Date(item.created_at).toLocaleDateString()}
-                            </Text>
-                        </View>
-                    )}
-                />
-            )}
-
-            {totalPages > 1 && (
-                <View style = {styles.pagination}>
-                    <Pressable
-                        style = {[styles.pageBtn, page === 0 && styles.disabledBtn]}
-                        disabled = {page === 0}
-                        onPress={() => setPage((p) => Math.max(0, p - 1))}
-                    >
-                        <Text style = {styles.pageBtnText}> Previous </Text>
-                    </Pressable>
-                    <Text>
-                        Page {page + 1} of {totalPages}
-                    </Text>
-                    <Pressable
-                        style = {[styles.pageBtn, page + 1 >= totalPages && styles.disabledBtn]}
-                        disabled = {page + 1 >= totalPages}
-                        onPress={() => setPage((p) => p + 1)}
-                    >
-                        <Text style = {styles.pageBtnText}> Next </Text>
-                    </Pressable>
-                </View>
-            )}
+                {currentUser && (currentUser.id === item.user_id || currentUser.role === 'ADMIN') && (
+                    <BenchAction label={deletingId === item.id ? 'Deleting…' : 'Delete'}
+                        tone="secondary" onPress={() => { void handleDelete(item.id); }} disabled={deletingId !== null} />
+                )}
+            </View>
+            <Text style={benchLayout.text}>{item.comment}</Text>
         </View>
     );
+
+    return <>
+        <SkipLink id="reviews-main" />
+        {Platform.OS === 'web' && <View style={styles.header}>
+            <View style={styles.headerContent}>
+                <Text style={styles.brand}>Build a PC</Text>
+                {currentUser && <Link href="/community" style={styles.back}>Back to Community</Link>}
+            </View>
+        </View>}
+        <PageMain id="reviews-main">
+            <View style={benchLayout.screen}>
+                <FlatList
+                    data={currentUser ? query.data?.content ?? [] : []}
+                    keyExtractor={item => item.id}
+                    contentContainerStyle={[benchLayout.frame, styles.frame]}
+                    keyboardShouldPersistTaps="handled"
+                    renderItem={({ item }) => row(item)}
+                    ListHeaderComponent={(
+                        <View style={styles.intro}>
+                            <Text accessibilityRole="header" style={benchLayout.title}>{buildName ?? 'Build Reviews'}</Text>
+                            {author && <Text style={benchLayout.muted}>Built by {author}</Text>}
+                            {currentUser ? (
+                                <View style={benchLayout.panel}>
+                                    <Text accessibilityRole="header" style={benchLayout.subtitle}>Write a review</Text>
+                                    <ReviewRating value={rating} onChange={setRating} />
+                                    <Text style={styles.label}>Comment</Text>
+                                    <TextInput accessibilityLabel="Review comment" style={[benchLayout.input, styles.comment]}
+                                        placeholder="Write your critique or suggestions..." placeholderTextColor={bench.muted}
+                                        selectionColor={bench.cobalt} value={comment} onChangeText={setComment}
+                                        multiline maxLength={MAX_COMMENT_LENGTH} editable={!submitting} />
+                                    <Text style={benchLayout.muted}>{comment.length}/{MAX_COMMENT_LENGTH} characters</Text>
+                                    {error && <Text accessibilityRole="alert" style={benchLayout.error}>{error}</Text>}
+                                    <View style={styles.action}>
+                                        <BenchAction label={submitting ? 'Posting…' : 'Post Review'}
+                                            disabled={submitting} onPress={() => { void handleSubmit(); }} />
+                                    </View>
+                                </View>
+                            ) : (
+                                <View style={benchLayout.panel}>
+                                    <Text style={benchLayout.text}>Sign in to read reviews and rate this build.</Text>
+                                    <Link href="/" style={benchLayout.link}>Sign in</Link>
+                                </View>
+                            )}
+                            {currentUser && <Text accessibilityRole="header" style={benchLayout.subtitle}>Reviews</Text>}
+                        </View>
+                    )}
+                    ListEmptyComponent={currentUser ? query.isPending ? (
+                        <ActivityIndicator color={bench.cobalt} accessibilityLabel="Loading reviews" />
+                    ) : query.isError ? (
+                        <View style={styles.action}>
+                            <Text accessibilityRole="alert" style={benchLayout.error}>{query.error.message}</Text>
+                            <BenchAction label="Retry" tone="secondary" onPress={() => { void query.refetch(); }} />
+                        </View>
+                    ) : (
+                        <Text style={benchLayout.muted}>No reviews yet. Be the first!</Text>
+                    ) : undefined}
+                    ListFooterComponent={totalPages > 1 ? (
+                        <View style={styles.pagination}>
+                            <BenchAction label="Previous" tone="secondary" disabled={page === 0 || query.isFetching}
+                                onPress={() => setPage(current => current - 1)} />
+                            <Text style={benchLayout.muted}>Page {page + 1} of {totalPages}</Text>
+                            <BenchAction label="Next" tone="secondary" disabled={page + 1 >= totalPages || query.isFetching}
+                                onPress={() => setPage(current => current + 1)} />
+                        </View>
+                    ) : undefined}
+                />
+            </View>
+        </PageMain>
+    </>;
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, padding: 16, backgroundColor: '#fff' },
-    title: { fontSize: 22, fontWeight: '700' },
-    subtitle: { fontSize: 14, color: '#6b7280', marginBottom: 12 },
-    errorText: { color: '#dc2626', marginBottom: 8 },
-    form: {
-        padding: 12,
-        borderWidth: 1,
-        borderColor: '#e5e7eb',
-        borderRadius: 10,
-        marginBottom: 16,
-        backgroundColor: '#f9fafb',
+    frame: { maxWidth: 900 },
+    intro: { gap: 10 },
+    header: { backgroundColor: bench.navy },
+    headerContent: {
+        width: '100%', maxWidth: bench.contentWidth, alignSelf: 'center', flexDirection: 'row', flexWrap: 'wrap',
+        alignItems: 'center', paddingHorizontal: 14, minHeight: 54, gap: 16,
     },
-    label: { fontWeight: '600', marginBottom: 8 },
-    ratingRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
-    ratingBtn: {
-        width: 30,
-        height: 30,
-        borderRadius: 6,
-        borderWidth: 1,
-        borderColor: '#d1d5db',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#fff',
-    },
-    ratingBtnActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-    ratingBtnText: { fontSize: 13, fontWeight: '600', color: '#374151' },
-    ratingBtnTextActive: { color: '#fff' },
-    commentInput: {
-        borderWidth: 1,
-        borderColor: '#d1d5db',
-        borderRadius: 8,
-        padding: 10,
-        minHeight: 72,
-        textAlignVertical: 'top',
-        backgroundColor: '#fff',
-    },
-    charCount: { fontSize: 12, color: '#6b7280', textAlign: 'right', marginTop: 4 },
-    submitBtn: {
-        marginTop: 8,
-        backgroundColor: '#2563eb',
-        paddingVertical: 10,
-        borderRadius: 8,
-        alignItems: 'center',
-    },
-    submitBtnText: { color: '#fff', fontWeight: '600' },
-    signInNote: { color: '#6b7280', marginBottom: 16, fontStyle: 'italic' },
-    loader: { marginTop: 24 },
-    emptyText: { textAlign: 'center', color: '#6b7280', marginTop: 24 },
-    reviewCard: {
-        padding: 12,
-        borderWidth: 1,
-        borderColor: '#e5e7eb',
-        borderRadius: 8,
-        marginBottom: 10,
-    },
-    reviewHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-    reviewAuthor: { fontWeight: '700', fontSize: 14 },
-    deleteText: { color: '#dc2626', fontWeight: '600', fontSize: 13 },
-    reviewComment: { fontSize: 14, color: '#1f2937', marginBottom: 6 },
-    reviewDate: { fontSize: 12, color: '#6b7280' },
-    pagination: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingTop: 12,
-    },
-    pageBtn: { backgroundColor: '#1f2937', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 6 },
-    disabledBtn: { opacity: 0.4 },
-    pageBtnText: { color: '#fff', fontWeight: '600' },
+    brand: { color: bench.surface, fontWeight: '800', fontSize: 16 },
+    back: { color: bench.onNavy, paddingVertical: 12, fontWeight: '700', textDecorationLine: 'underline' },
+    label: { color: bench.ink, fontSize: 14, fontWeight: '700' },
+    comment: { minHeight: 88, textAlignVertical: 'top' },
+    action: { alignItems: 'flex-start', gap: 8 },
+    review: { gap: 6 },
+    reviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    author: { flex: 1, minWidth: 0 },
+    pagination: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
 });
